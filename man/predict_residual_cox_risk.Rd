@@ -2,20 +2,20 @@
 % Please edit documentation in R/utils-common.R
 \name{predict_residual_cox_risk}
 \alias{predict_residual_cox_risk}
-\title{Predict risk from a residual Cox model}
+\title{Predict residual event risk from a fitted residual-time Cox layer}
 \usage{
 predict_residual_cox_risk(model, x_new, horizons)
 }
 \arguments{
-\item{model}{Fitted model from \code{fit_residual_cox}.}
+\item{model}{Fitted object from \code{\link{fit_residual_cox}}.}
 
-\item{x_new}{Numeric matrix of new covariates.}
+\item{x_new}{Numeric matrix of features on the same columns used in fitting.}
 
-\item{horizons}{Numeric vector of prediction horizons.}
+\item{horizons}{Numeric vector of prediction horizons (residual time).}
 }
 \value{
-Matrix of predicted risks (subjects x horizons).
+Matrix of predicted risks (subjects by horizons), clipped to (0, 1).
 }
 \description{
-Predict risk from a residual Cox model
+Predict residual event risk from a fitted residual-time Cox layer
 }

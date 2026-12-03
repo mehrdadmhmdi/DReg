@@ -183,10 +183,6 @@ TEMPLATE_QUERY_CHUNK <- as.integer(
 )
 N_ALT_ITER_MAX <- as.integer(Sys.getenv("SILK_ALT_ITER", unset = "7"))
 ALT_TOL <- 1e-3
-# Localized profile search. The full-history, covariate-adjusted kernel clock is
-# the initializer; the RKHS profile is restricted to a half-year refinement so
-# flat severe-error profiles cannot erase the clock's stage information. Set
-# SILK_PROFILE_SEARCH_RADIUS=Inf only for the registered sensitivity arm.
 ALT_LOCAL_RADIUS <- as.numeric(Sys.getenv("SILK_ALT_LOCAL_RADIUS", unset = "2.0"))
 N_STARTS <- as.integer(Sys.getenv("SILK_N_STARTS", unset = "3"))
 RANDOM_START_SD <- 0.75
@@ -194,7 +190,13 @@ N_FOLDS <- as.integer(Sys.getenv("SILK_N_FOLDS", unset = "5"))
 ANCHOR_MODE <- Sys.getenv("SILK_ANCHOR_MODE", unset = "rx") # "intercept" or "rx"
 PROFILE_TEMPERATURE <- as.numeric(Sys.getenv("SILK_PROFILE_TEMP", unset = "0.015"))
 PROFILE_LOCAL_RADIUS <- as.numeric(Sys.getenv("SILK_PROFILE_LOCAL_RADIUS", unset = "0.8"))
-PROFILE_SEARCH_RADIUS <- as.numeric(Sys.getenv("SILK_PROFILE_SEARCH_RADIUS", unset = "0.5"))
+# Held-out profile search. The manuscript's estimator is the argmin of the
+# cross-fitted profile loss over the WHOLE candidate grid (radius Inf, the
+# default here and in the package). A finite SILK_PROFILE_SEARCH_RADIUS
+# restricts the search to that many years around the biomarker-clock
+# initializer and is the registered localized sensitivity arm; any run using
+# it must disclose the window.
+PROFILE_SEARCH_RADIUS <- as.numeric(Sys.getenv("SILK_PROFILE_SEARCH_RADIUS", unset = "Inf"))
 CLOCK_SIGNAL_MIN <- as.numeric(Sys.getenv("SILK_CLOCK_SIGNAL_MIN", unset = "0.05"))
 CLOCK_NEIGHBOR_FRACTIONS <- as.numeric(strsplit(
   Sys.getenv("SILK_CLOCK_NEIGHBOR_FRACTIONS", unset = "0.05,0.10,0.20,0.40,0.80"), ","
@@ -212,7 +214,9 @@ CLOCK_RESIDUAL_RIDGE <- as.numeric(Sys.getenv("SILK_CLOCK_RESIDUAL_RIDGE", unset
 CLOCK_PATH_MISSING_WEIGHT <- as.numeric(
   Sys.getenv("SILK_CLOCK_PATH_MISSING_WEIGHT", unset = "0.5")
 )
-if (!is.finite(PROFILE_SEARCH_RADIUS) || PROFILE_SEARCH_RADIUS <= 0 ||
+# PROFILE_SEARCH_RADIUS = Inf is the manuscript's estimator (full-grid
+# profile argmin); finite values are the localized sensitivity arm.
+if (is.na(PROFILE_SEARCH_RADIUS) || PROFILE_SEARCH_RADIUS <= 0 ||
     !is.finite(CLOCK_SIGNAL_MIN) ||
     !is.finite(CLOCK_MIN_NEIGHBORS) || CLOCK_MIN_NEIGHBORS < 1L ||
     !is.finite(CLOCK_CV_TOLERANCE) || CLOCK_CV_TOLERANCE < 0 ||
@@ -377,9 +381,9 @@ SCENARIO_LABELS <- c(
 
 # Canonical architecture display names (registration x survival layer).
 METHOD_LABELS <- c(
-  "SILK-Gaussian" = "SILK-Gaussian",
-  "SILK-Laplace" = "SILK-Laplace",
-  "SILK-Matern32" = "SILK-Matérn-3/2",
+  "SILK-Gaussian" = "DReg-Gaussian",
+  "SILK-Laplace" = "DReg-Laplace",
+  "SILK-Matern32" = "DReg-Matérn-3/2",
   "Recorded-Cox" = "Recorded-Cox",
   "Recorded-Beran" = "Recorded-Beran",
   "MMLM-Correct" = "MMLM-Correct",

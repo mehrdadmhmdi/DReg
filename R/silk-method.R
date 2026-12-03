@@ -137,6 +137,68 @@ predict_silk_registration <- function(registration, new_visits, shift_grid = NUL
 }
 
 #' @keywords internal
+#' Resolve which biomarker columns enter the survival feature map g.
+#' The calibrated estimand conditions on (A_tilde, Hbar); by default the
+#' invariant biomarker history therefore enters the survival layer through
+#' the most recent pre-landmark values.  An explicit character(0) requests an
+#' age-plus-covariates layer (for example the simulation's age-only design).
+silk_survival_biomarker_cols <- function(spec, visits) {
+  if (!is.null(spec) && !is.null(spec$survival_biomarkers)) {
+    return(unique(as.character(spec$survival_biomarkers)))
+  }
+  if (!is.null(spec) && !is.null(spec$biomarker_cols)) {
+    return(unique(as.character(spec$biomarker_cols)))
+  }
+  bio_columns(visits)
+}
+
+#' @keywords internal
+#' biomarker_cols = NULL resolves the survival biomarkers from the spec and
+#' this visit table; a fitted model passes its stored training resolution so
+#' prediction never re-detects columns on the test table.
+survival_feature_matrix <- function(subjects, visits, stage, spec = NULL,
+                                    biomarker_cols = NULL) {
+  stage <- as.numeric(stage)
+  if (length(stage) != nrow(subjects)) {
+    stop("stage must contain one landmark value per subject.", call. = FALSE)
+  }
+  x_base <- base_covariates(
+    subjects,
+    covariate_cols = if (!is.null(spec)) spec$covariate_cols else NULL
+  )
+  out <- cbind(stage = stage, x_base)
+  biomarkers <- if (is.null(biomarker_cols)) {
+    silk_survival_biomarker_cols(spec, visits)
+  } else unique(as.character(biomarker_cols))
+  if (length(biomarkers)) {
+    out <- cbind(out, current_biomarker_matrix(subjects, visits, biomarkers))
+  }
+  out
+}
+
+#' Build the SILK survival feature map g(stage, Hbar)
+#'
+#' Constructs the fixed feature vector used by the SILK residual-time Cox
+#' layer: the landmark stage coordinate (calibrated or recorded), the
+#' subject-level covariates, and the most recent pre-landmark value of each
+#' survival biomarker.  Exporting the map lets applications build
+#' feature-matched recorded-clock comparators without duplicating the layer:
+#' the manuscript's clock contrast replaces only the stage coordinate while
+#' holding g fixed.
+#'
+#' @param subjects Subject-level data frame.
+#' @param visits Visit-level data frame.
+#' @param stage Numeric vector of landmark stage values, one per subject.
+#' @param data_spec Optional \code{silk_data_spec}; controls covariate and
+#'   survival-biomarker columns.
+#' @return Numeric feature matrix with named columns.
+#' @export
+silk_survival_features <- function(subjects, visits, stage, data_spec = NULL) {
+  inputs <- prepare_silk_inputs(subjects, visits, data_spec)
+  survival_feature_matrix(inputs$subjects, inputs$visits, stage, inputs$spec)
+}
+
+#' @keywords internal
 validate_silk_registration <- function(registration, train_subjects) {
   if (!inherits(registration, "silk_registration") ||
       is.null(registration$train_stage) || is.null(registration$final_template)) {
@@ -212,14 +274,19 @@ fit_silk <- function(train_subjects, train_visits, shift_grid = NULL, seed = NUL
     }
   }
   grid <- registration$grid
+  # Cross-fitted calibrated stages: for a training subject the shift comes
+  # from a template fitted on the complementary folds (Assumption cox-clt(i)).
   train_stage <- registration$train_stage$S_hat[
     match(train_subjects$id, registration$train_stage$id)
   ]
-  x <- base_covariates(
-    train_subjects,
-    covariate_cols = if (!is.null(data_spec)) data_spec$covariate_cols else NULL
-  )
-  risk_fit <- fit_age_scale_cox(train_subjects, train_stage, x)
+  # Resolve the survival biomarker columns once, on the training table, and
+  # store them; prediction reuses this fixed resolution.
+  survival_biomarkers <- silk_survival_biomarker_cols(data_spec, train_visits)
+  x <- survival_feature_matrix(train_subjects, train_visits, train_stage,
+                               data_spec, biomarker_cols = survival_biomarkers)
+  # Residual-time Cox working model lambda_j(u | v) = lambda_0j(u) exp(beta'v)
+  # with v = g(A_tilde, Hbar): the calibrated stage plus the invariant history.
+  risk_fit <- fit_residual_cox(train_subjects$U, train_subjects$delta, x)
   builder <- registration$final_template$biomarker_builder
   list(
     method = method,
@@ -235,8 +302,10 @@ fit_silk <- function(train_subjects, train_visits, shift_grid = NULL, seed = NUL
     registration = registration,
     train_stage = train_stage,
     fit = risk_fit,
+    survival_features = colnames(x),
+    survival_biomarkers = survival_biomarkers,
     input_spec = data_spec,
-    survival_time_scale = "attained_age",
+    survival_time_scale = "residual_time",
     implementation = registration$implementation
   )
 }
@@ -282,13 +351,20 @@ predict_silk <- function(fit, test_subjects, test_visits,
   test_subjects <- prepared$subjects
   test_visits <- prepared$visits
   pred_shift <- predict_registration_shift(fit$registration$final_template, test_visits, fit$grid)
-  stage <- test_subjects$A_obs[match(pred_shift$id, test_subjects$id)] - pred_shift$e_hat
-  stage <- stage[match(test_subjects$id, pred_shift$id)]
-  x <- base_covariates(
-    test_subjects,
-    covariate_cols = if (!is.null(data_spec)) data_spec$covariate_cols else NULL
-  )
-  risk <- predict_age_scale_cox_risk(fit$fit, stage, x, horizons)
+  missing_ids <- setdiff(as.character(test_subjects$id), as.character(pred_shift$id))
+  if (length(missing_ids)) {
+    stop("predict_silk: no biomarker visit history for subject(s): ",
+         paste(missing_ids, collapse = ", "), call. = FALSE)
+  }
+  stage <- test_subjects$A_obs - pred_shift$e_hat[match(test_subjects$id, pred_shift$id)]
+  x <- survival_feature_matrix(test_subjects, test_visits, stage, data_spec,
+                               biomarker_cols = fit$survival_biomarkers)
+  if (!is.null(fit$survival_features) &&
+      !identical(colnames(x), fit$survival_features)) {
+    stop("Prediction features do not match the fitted survival feature map.",
+         call. = FALSE)
+  }
+  risk <- predict_residual_cox_risk(fit$fit, x, horizons)
   prediction_frame(
     test_subjects,
     landmark = stage,

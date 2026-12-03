@@ -4,6 +4,13 @@
 # These are deliberately outside the SILK package.
 # =============================================================================
 
+# The four clock benchmarks are intentionally age-only: the age coordinate
+# enters through the attained-age time scale (left truncation at the landmark
+# age), and no baseline covariate or biomarker feature is used.
+age_only_covariates <- function(subjects) {
+  matrix(numeric(0), nrow = nrow(subjects), ncol = 0L)
+}
+
 fit_recorded_cox <- function(train_subjects) {
   x <- age_only_covariates(train_subjects)
   list(

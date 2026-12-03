@@ -302,7 +302,8 @@ registration_metric_row <- function(registration, subjects, visits, cell,
     prediction <- registration$train_stage
     prediction <- prediction[match(subjects$id, prediction$id), , drop = FALSE]
   } else {
-    prediction <- predict_silk_registration(registration, visits)
+    prediction <- predict_silk_registration(registration, visits,
+                                            new_subjects = subjects)
     prediction <- prediction[match(subjects$id, prediction$id), , drop = FALSE]
   }
   e_hat <- as.numeric(prediction$e_hat)

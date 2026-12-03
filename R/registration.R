@@ -1322,6 +1322,13 @@ predict_registration_shift <- function(template, visits_df, grid) {
   ), max(grid))
   search_radius <- as.numeric(silk_opt("PROFILE_SEARCH_RADIUS"))[1L]
   if (is.finite(search_radius) && search_radius > 0) {
+    if (length(ids) > 1L && length(unique(round(clock_center, 8))) == 1L) {
+      warning("PROFILE_SEARCH_RADIUS = ", search_radius, " around a preliminary shift that is ",
+              "the same for every subject (a fixed recorded landmark or the signal check): ",
+              "every held-out shift is confined to within ", search_radius, " of ",
+              signif(clock_center[1], 4), ". Use Inf for the full candidate search.",
+              call. = FALSE)
+    }
     outside <- abs(outer(clock_center, grid, "-")) >
       search_radius + 1e-12
     selection_loss[outside] <- Inf

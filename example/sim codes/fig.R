@@ -15,9 +15,9 @@ source(file.path("..", "..", "R", "plotting.R"))
 # palette intentionally contains SILK methods only.
 method_palette <- function() {
   method_colours <- c(
-    "SILK-Gaussian" = UIUC_ORANGE,
-    "SILK-Laplace" = UIUC_ORANGE,
-    "SILK-Matern32" = UIUC_ORANGE,
+    "SILK-Gaussian" = UIUC_ORANGE_HEX,
+    "SILK-Laplace" = UIUC_ORANGE_HEX,
+    "SILK-Matern32" = UIUC_ORANGE_HEX,
     "Recorded-Cox" = "#707372",
     "Recorded-Beran" = "#8E9090",
     "MMLM-Correct" = "#007E8E",
@@ -28,7 +28,7 @@ method_palette <- function() {
     "RSF" = "#1D58A7",
     "TimeError-Integrated-Landmark" = "#7D3E13",
     "Oracle-Cox" = "#000000",
-    "Oracle-Beran" = UIUC_BLUE
+    "Oracle-Beran" = UIUC_BLUE_HEX
   )
   stats::setNames(unname(method_colours[METHOD_ORDER]), pretty_method(METHOD_ORDER))
 }

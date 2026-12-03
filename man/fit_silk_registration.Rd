@@ -10,7 +10,8 @@ fit_silk_registration(
   shift_grid = NULL,
   shift_range = NULL,
   seed = NULL,
-  biomarker_kernel = NULL
+  biomarker_kernel = NULL,
+  data_spec = NULL
 )
 }
 \arguments{
@@ -27,6 +28,10 @@ when \code{shift_grid} is omitted.}
 
 \item{biomarker_kernel}{Character kernel name: \code{"gaussian"},
 \code{"laplace"}, or \code{"matern32"}. NULL uses the package default.}
+
+\item{data_spec}{Optional object from \code{silk_data_spec()} describing
+user column names, biomarker/covariate columns, engineered covariates,
+template inputs, and the shift anchor.}
 }
 \value{
 A \code{silk_registration} object containing cross-fitted training

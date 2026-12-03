@@ -4,7 +4,13 @@
 \alias{predict_silk_registration}
 \title{Predict origin shifts from a SILK registration}
 \usage{
-predict_silk_registration(registration, new_visits, shift_grid = NULL)
+predict_silk_registration(
+  registration,
+  new_visits,
+  shift_grid = NULL,
+  data_spec = NULL,
+  new_subjects = NULL
+)
 }
 \arguments{
 \item{registration}{Fitted object from \code{fit_silk_registration}.}
@@ -13,6 +19,12 @@ predict_silk_registration(registration, new_visits, shift_grid = NULL)
 
 \item{shift_grid}{Optional candidate grid. By default the fitted grid is
 reused.}
+
+\item{data_spec}{Optional data specification. By default the specification
+stored in the fitted registration is reused.}
+
+\item{new_subjects}{Optional subject table for new data. Supplying it is
+recommended when visit_lag is derived from the subject-level recorded age.}
 }
 \value{
 Data frame with estimated shifts and profile-loss diagnostics.

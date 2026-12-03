@@ -8,6 +8,11 @@ export(predict_silk_registration)
 export(silk_data_spec)
 export(prepare_silk_inputs)
 
+# Survival layer (residual-time Cox on g(stage, Hbar))
+export(silk_survival_features)
+export(fit_residual_cox)
+export(predict_residual_cox_risk)
+
 # Data generation
 export(generate_dataset_fixed)
 export(bio_columns)

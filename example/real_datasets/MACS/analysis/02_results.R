@@ -317,8 +317,8 @@ if (file.exists(diagnostics_file)) {
 method_colors <- c(
   "Recorded-clock Cox"                 = "grey50",
   "Recorded-clock Cox (same features)" = "grey70",
-  "Parametric MMLM-Cox"                = UIUC_BLUE,
-  "SILK-Cox (Gaussian)"                = UIUC_ORANGE
+  "MMLM"                               = UIUC_BLUE,
+  "Embedding-Cox (Gaussian)"           = UIUC_ORANGE
 )
 method_colors <- method_colors[intersect(names(method_colors), as.character(unique(metrics_figure$method_label)))]
 landmark_facets <- length(unique(metrics_figure$landmark_set)) > 1L
@@ -476,7 +476,7 @@ if (nrow(silk_pred) > 30) {
          lty = c("dotted", "dashed", "solid"), lwd = c(1.5, 1.8, 2.2),
          xlab = "Time from landmark (years)",
          ylab = "AIDS-free survival probability",
-         main = "AIDS-Free Survival by SILK-Cox Risk Group",
+         main = "AIDS-Free Survival by Embedding-Cox Risk Group",
          xlim = c(0, min(10, max(km_data$U))))
     legend("bottomleft", legend = levels(km_data$risk_group),
            col = rep(UIUC_BLUE, 3), lty = c("dotted", "dashed", "solid"),
@@ -521,13 +521,15 @@ if (file.exists(diagnostics_file)) {
       geom_histogram(bins = 40, fill = UIUC_BLUE, colour = "white",
                      linewidth = 0.2) +
       geom_vline(xintercept = 0.05, linetype = "dashed", colour = "grey40") +
-      labs(x = "Profile gap at one year", y = "Held-out subjects",
+      labs(x = "Alignment gap at one year", y = "Held-out subjects",
            title = "(b) Alignment gap") +
       theme_minimal(base_size = 12)
 
     combined <- NULL
     if (requireNamespace("patchwork", quietly = TRUE)) {
       combined <- patchwork::wrap_plots(pa, pb, ncol = 2)
+    } else if (requireNamespace("gridExtra", quietly = TRUE)) {
+      combined <- gridExtra::arrangeGrob(pa, pb, ncol = 2)
     }
     if (is.null(combined)) {
       # Fall back to a long-format facet so the figure does not depend on

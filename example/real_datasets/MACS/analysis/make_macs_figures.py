@@ -62,15 +62,15 @@ UIUC_BLUE = "#13294B"
 
 # display label -> (color, linestyle, marker)
 STYLE = {
-    "SILK-Cox (Gaussian)":                (UIUC_ORANGE, "-",  "o"),
-    "Parametric MMLM-Cox":                (UIUC_BLUE,   "-.", "^"),
+    "Embedding-Cox (Gaussian)":                (UIUC_ORANGE, "-",  "o"),
+    "MMLM":                (UIUC_BLUE,   "-.", "^"),
     "Recorded-clock Cox":                 ("#7F7F7F",   (0, (1, 1)), "x"),
     "Recorded-clock Cox (same features)": ("#B0B0B0",   (0, (3, 1)), "s"),
 }
 ORDER = list(STYLE.keys())
 LSMAP = {  # raw method id -> display label
-    "SILK-Cox": "SILK-Cox (Gaussian)",
-    "MMLM-Recorded": "Parametric MMLM-Cox",
+    "SILK-Cox": "Embedding-Cox (Gaussian)",
+    "MMLM-Recorded": "MMLM",
     # Primary benchmark: dynamic-prediction Cox using only the recorded time
     # information (with origin error) plus baseline demographics.
     "Cox-Recorded": "Recorded-clock Cox",
@@ -257,7 +257,7 @@ def fig3_calibration():
 
 
 def fig4_km():
-    """KM curves by SILK (Gaussian) 5-year risk tertile at the 5-year landmark.
+    """KM curves by DReg (Gaussian) 5-year risk tertile at the 5-year landmark.
 
     The 5-year landmark matches the R renderer (02_results.R) so both
     pipelines draw the same figure under the same filename.

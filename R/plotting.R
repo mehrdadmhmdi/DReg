@@ -325,7 +325,7 @@ save_paired_difference_plot <- function(paired, fig_pred_dir, src_dir, phase, se
     ggplot2::scale_x_discrete(drop = FALSE) +
     ggplot2::scale_colour_manual(values = method_palette()[comparator_levels], drop = TRUE) +
     ggplot2::labs(
-      title = "SILK Minus Comparator Across Error Scenarios",
+      title = "DReg Minus Comparator Across Error Scenarios",
       subtitle = subtitle,
       x = "Error Scenario",
       y = "Mean Paired Difference",

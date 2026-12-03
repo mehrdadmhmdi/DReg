@@ -172,21 +172,29 @@ make_model_frame <- function(time, status, x) {
 fit_residual_cox <- function(subjects, x) {
   x <- as.matrix(x)
   keep <- if (ncol(x) > 0L) apply(x, 2, stats::sd, na.rm = TRUE) > 1e-10 else logical(0)
-  x <- x[, keep, drop = FALSE]
   km <- fit_km_model(subjects$U, subjects$delta)
-  if (ncol(x) == 0L) {
-    return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
+  km_fit <- function(why = NULL) {
+    if (!is.null(why)) warning("fit_residual_cox: Kaplan-Meier fallback (", why, ")", call. = FALSE)
+    list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0))
   }
-  std <- standardize_matrix(x)
-  df <- make_model_frame(subjects$U, subjects$delta, std$train)
-  form <- stats::as.formula(paste("Surv(time, status) ~", paste(names(df)[-(1:2)], collapse = "+")))
-  fit <- tryCatch(
-    survival::coxph(form, data = df, ties = "breslow", x = FALSE),
-    error = function(e) NULL
-  )
-  if (is.null(fit) || any(!is.finite(stats::coef(fit)))) {
-    return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
+  repeat {
+    x_k <- x[, keep, drop = FALSE]
+    if (ncol(x_k) == 0L) return(km_fit())
+    std <- standardize_matrix(x_k)
+    df <- make_model_frame(subjects$U, subjects$delta, std$train)
+    form <- stats::as.formula(paste("Surv(time, status) ~", paste(names(df)[-(1:2)], collapse = "+")))
+    fit <- tryCatch(
+      survival::coxph(form, data = df, ties = "breslow", x = FALSE),
+      error = function(e) NULL
+    )
+    if (is.null(fit)) return(km_fit("coxph error"))
+    b <- stats::coef(fit)
+    if (!anyNA(b)) break
+    # Aliased (collinear) columns get NA coefficients: drop them and refit
+    # instead of discarding the whole Cox fit.
+    keep[which(keep)[is.na(b)]] <- FALSE
   }
+  if (any(!is.finite(b))) return(km_fit("non-finite coefficient"))
   bh <- survival::basehaz(fit, centered = FALSE)
   list(type = "cox_residual", fit = fit, basehaz = bh, keep = keep,
        center = std$center, scale = std$scale, km = km)
@@ -265,11 +273,37 @@ predict_beran_risk <- function(model, state_new, horizons) {
 
 fit_age_scale_cox <- function(subjects, start_age, x) {
   x <- as.matrix(x)
-  keep <- if (ncol(x) > 0L) apply(x, 2, stats::sd, na.rm = TRUE) > 1e-10 else logical(0)
+  keep <- if (ncol(x) > 0L) {
+    sd_values <- apply(x, 2, stats::sd, na.rm = TRUE)
+    is.finite(sd_values) & sd_values > 1e-10
+  } else logical(0)
   x <- x[, keep, drop = FALSE]
   km <- fit_km_model(subjects$U, subjects$delta)
   if (ncol(x) == 0L) {
-    return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
+    # Age-only clock benchmark: the age signal lives in the attained-age
+    # baseline hazard with left truncation at the landmark, so a zero-column
+    # design must fit the null age-scale Cox, not fall back to a marginal KM.
+    df <- data.frame(
+      start = as.numeric(start_age),
+      stop = as.numeric(start_age) + subjects$U,
+      status = subjects$delta,
+      check.names = FALSE
+    )
+    fit <- tryCatch(
+      survival::coxph(
+        survival::Surv(start, stop, status) ~ 1,
+        data = df, ties = "breslow", x = FALSE
+      ),
+      error = function(e) NULL
+    )
+    if (is.null(fit)) {
+      return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
+    }
+    bh <- survival::basehaz(fit, centered = FALSE)
+    return(list(
+      type = "cox_age_null", fit = fit, basehaz = bh, keep = keep,
+      center = numeric(0), scale = numeric(0), km = km
+    ))
   }
   std <- standardize_matrix(x)
   df <- data.frame(
@@ -297,12 +331,16 @@ fit_age_scale_cox <- function(subjects, start_age, x) {
 predict_age_scale_cox_risk <- function(model, landmark_age, x_new, horizons) {
   x_new <- as.matrix(x_new)
   if (length(model$keep)) x_new <- x_new[, model$keep, drop = FALSE]
-  if (identical(model$type, "km") || ncol(x_new) == 0L) {
+  if (identical(model$type, "km")) {
     return(predict_km_risk(model$km, horizons, nrow(x_new)))
   }
-  x_new <- apply_standardizer(x_new, model)
-  beta <- as.numeric(stats::coef(model$fit))
-  lp <- as.numeric(x_new %*% beta)
+  if (identical(model$type, "cox_age_null") || ncol(x_new) == 0L) {
+    lp <- rep(0, nrow(x_new))
+  } else {
+    x_new <- apply_standardizer(x_new, model)
+    beta <- as.numeric(stats::coef(model$fit))
+    lp <- as.numeric(x_new %*% beta)
+  }
   all_times <- sort(unique(c(as.numeric(landmark_age), as.numeric(landmark_age) + rep(horizons, each = length(landmark_age)))))
   H_all <- step_eval(model$basehaz$time, model$basehaz$hazard, all_times)
   H_lookup <- stats::setNames(H_all, as.character(all_times))

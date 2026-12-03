@@ -171,10 +171,26 @@ make_model_frame <- function(time, status, x) {
   df
 }
 
+# Drop kept columns that are linear combinations of earlier kept columns.
+# coxph() gives such aliased columns NA coefficients; dropping them keeps the
+# Cox fit instead of discarding it for a marginal Kaplan--Meier.
+independent_columns <- function(x, keep) {
+  idx <- which(keep)
+  if (length(idx) < 2L) return(keep)
+  xs <- x[stats::complete.cases(x[, idx, drop = FALSE]), idx, drop = FALSE]
+  q <- qr(scale(xs), tol = 1e-7)
+  if (q$rank < length(idx)) keep[idx[q$pivot[-seq_len(q$rank)]]] <- FALSE
+  keep
+}
+
 #' @keywords internal
 fit_age_scale_cox <- function(subjects, start_age, x) {
   x <- as.matrix(x)
-  keep <- if (ncol(x) > 0L) apply(x, 2, stats::sd, na.rm = TRUE) > 1e-10 else logical(0)
+  keep <- if (ncol(x) > 0L) {
+    sd_values <- apply(x, 2, stats::sd, na.rm = TRUE)
+    is.finite(sd_values) & sd_values > 1e-10
+  } else logical(0)
+  keep <- independent_columns(x, keep)
   x <- x[, keep, drop = FALSE]
   km <- fit_km_model(subjects$U, subjects$delta)
   df <- data.frame(
@@ -210,6 +226,8 @@ fit_age_scale_cox <- function(subjects, start_age, x) {
     error = function(e) NULL
   )
   if (is.null(fit) || any(!is.finite(stats::coef(fit)))) {
+    warning("fit_age_scale_cox: Cox fit failed; using a marginal Kaplan-Meier prediction.",
+            call. = FALSE)
     return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
   }
   bh <- survival::basehaz(fit, centered = FALSE)
@@ -245,6 +263,141 @@ predict_age_scale_cox_risk <- function(model, landmark_age, x_new, horizons) {
     risk[, h] <- 1 - exp(-dH * exp(lp))
   }
   clip_probability(risk)
+}
+
+#' Fit the SILK residual-time Cox survival layer
+#'
+#' Fits the manuscript's working model
+#' \eqn{\lambda_j(u \mid v) = \lambda_{0j}(u) \exp(\beta^\top v)} for residual
+#' time \eqn{u \ge 0} from the landmark, where \eqn{v} is a fixed feature
+#' vector built from the calibrated (or recorded) landmark age and the
+#' shift-invariant history.  Features are standardized on the training sample;
+#' zero-variance columns are dropped.  With no informative columns the layer
+#' degrades to the marginal Kaplan--Meier of the residual time.
+#'
+#' @param time Numeric vector of residual follow-up times from the landmark.
+#' @param status Integer vector of event indicators.
+#' @param x Numeric matrix of features (subjects by features).
+#' @return A fitted residual-Cox object for
+#'   \code{\link{predict_residual_cox_risk}}.
+#' @export
+fit_residual_cox <- function(time, status, x) {
+  x <- as.matrix(x)
+  time <- as.numeric(time)
+  status <- as.integer(status)
+  if (nrow(x) != length(time) || length(time) != length(status)) {
+    stop("time, status, and x must describe the same subjects.", call. = FALSE)
+  }
+  feature_names <- colnames(x)
+  # An all-NA column has sd NA; it must be dropped, not carried as NA in the
+  # logical index (which would keep an NA column and poison the Cox fit).
+  keep <- if (ncol(x) > 0L) {
+    sd_values <- apply(x, 2, stats::sd, na.rm = TRUE)
+    is.finite(sd_values) & sd_values > 1e-10
+  } else logical(0)
+  keep <- independent_columns(x, keep)
+  x <- x[, keep, drop = FALSE]
+  km <- fit_km_model(time, status)
+  if (ncol(x) == 0L) {
+    return(list(type = "km", km = km, keep = keep,
+                feature_names = feature_names,
+                center = numeric(0), scale = numeric(0)))
+  }
+  std <- standardize_matrix(x)
+  df <- data.frame(time = time, status = status,
+                   as.data.frame(std$train, check.names = FALSE),
+                   check.names = FALSE)
+  xnames <- paste0("x", seq_len(ncol(std$train)))
+  names(df)[-(1:2)] <- xnames
+  form <- stats::as.formula(
+    paste("survival::Surv(time, status) ~", paste(xnames, collapse = "+"))
+  )
+  fit <- tryCatch(
+    survival::coxph(form, data = df, ties = "breslow", x = FALSE),
+    error = function(e) NULL
+  )
+  if (is.null(fit) || any(!is.finite(stats::coef(fit)))) {
+    warning("fit_residual_cox: Cox fit failed; using a marginal Kaplan-Meier prediction.",
+            call. = FALSE)
+    return(list(type = "km", km = km, keep = keep,
+                feature_names = feature_names,
+                center = numeric(0), scale = numeric(0)))
+  }
+  bh <- survival::basehaz(fit, centered = FALSE)
+  list(type = "cox_residual", fit = fit, basehaz = bh, keep = keep,
+       feature_names = feature_names,
+       center = std$center, scale = std$scale, km = km)
+}
+
+#' Predict residual event risk from a fitted residual-time Cox layer
+#'
+#' @param model Fitted object from \code{\link{fit_residual_cox}}.
+#' @param x_new Numeric matrix of features on the same columns used in fitting.
+#' @param horizons Numeric vector of prediction horizons (residual time).
+#' @return Matrix of predicted risks (subjects by horizons), clipped to (0, 1).
+#' @export
+predict_residual_cox_risk <- function(model, x_new, horizons) {
+  x_new <- as.matrix(x_new)
+  horizons <- as.numeric(horizons)
+  # The keep/standardize/coefficient steps below are positional, so the
+  # prediction matrix must present the training columns in the training order.
+  if (!is.null(model$feature_names)) {
+    if (!is.null(colnames(x_new))) {
+      missing <- setdiff(model$feature_names, colnames(x_new))
+      if (length(missing)) {
+        stop("Prediction features are missing training columns: ",
+             paste(missing, collapse = ", "), call. = FALSE)
+      }
+      x_new <- x_new[, model$feature_names, drop = FALSE]
+    } else if (ncol(x_new) != length(model$feature_names)) {
+      stop("Prediction feature matrix has ", ncol(x_new),
+           " columns; the model was fitted on ",
+           length(model$feature_names), ".", call. = FALSE)
+    }
+  } else if (length(model$keep) && ncol(x_new) != length(model$keep)) {
+    stop("Prediction feature matrix width does not match the fitted model.",
+         call. = FALSE)
+  }
+  if (length(model$keep)) x_new <- x_new[, model$keep, drop = FALSE]
+  if (identical(model$type, "km") || ncol(x_new) == 0L) {
+    return(predict_km_risk(model$km, horizons, nrow(x_new)))
+  }
+  x_new <- apply_standardizer(x_new, model)
+  lp <- as.numeric(x_new %*% as.numeric(stats::coef(model$fit)))
+  H0 <- step_eval(model$basehaz$time, model$basehaz$hazard, horizons)
+  clip_probability(1 - exp(-outer(exp(lp), H0, "*")))
+}
+
+#' @keywords internal
+#' Most recent biomarker values at or before the recorded landmark.
+#' The values themselves and the within-subject visit ordering are invariant
+#' to a common origin shift, so these features belong to the invariant
+#' history Hbar of the calibrated estimand.
+current_biomarker_matrix <- function(subjects, visits, biomarker_cols) {
+  biomarker_cols <- unique(as.character(biomarker_cols))
+  out <- matrix(NA_real_, nrow = nrow(subjects), ncol = length(biomarker_cols),
+                dimnames = list(NULL, paste0("current_", biomarker_cols)))
+  if (!length(biomarker_cols)) return(out)
+  missing <- setdiff(biomarker_cols, names(visits))
+  if (length(missing)) {
+    stop("Missing survival biomarker columns: ",
+         paste(missing, collapse = ", "), call. = FALSE)
+  }
+  landmark <- stats::setNames(as.numeric(subjects$A_obs), as.character(subjects$id))
+  for (i in seq_len(nrow(subjects))) {
+    sv <- visits[visits$id == subjects$id[i], , drop = FALSE]
+    if (!nrow(sv)) next
+    # Only visits at or before the landmark belong to the invariant history
+    # Hbar; a subject with no pre-landmark visit contributes NA (imputed
+    # below), never a post-landmark (future) value.
+    sv <- sv[sv$A_obs_il <= landmark[[as.character(subjects$id[i])]] + 1e-8, ,
+             drop = FALSE]
+    if (!nrow(sv)) next
+    sv <- sv[order(sv$A_obs_il, decreasing = TRUE), , drop = FALSE]
+    out[i, ] <- as.numeric(sv[1, biomarker_cols, drop = TRUE])
+  }
+  out[!is.finite(out)] <- 0
+  out
 }
 
 #' @keywords internal

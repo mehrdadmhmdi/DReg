@@ -154,23 +154,14 @@ silk_default_options <- function() {
     ANCHOR_MODE = "rx",
     PROFILE_TEMPERATURE = 0.015,
     PROFILE_LOCAL_RADIUS = 0.8,
-    # Held-out shift selection is LOCALIZED to this many years around the
-    # biomarker-clock initializer.
-    #
-    # This is a substantive part of the estimator and must be disclosed in the
-    # manuscript, which currently describes minimization over the whole
-    # candidate set. Measured on mean_severe, n = 200, m4, seed 1:
-    #   radius 2.0 (this default)  shift RMSE 2.13, correlation 0.92
-    #   radius Inf                 shift RMSE 5.99, correlation 0.30
-    # The global profile minimum is therefore NOT the good estimator here; the
-    # localization supplies identification the criterion alone does not.
-    # Set to Inf only to reproduce that sensitivity arm.
-    # The full-history clock is already a cross-validated biology-stage
-    # estimate. The RKHS profile is therefore a local refinement, not a second
-    # unrestricted stage estimator. A half-year trust region prevented flat
-    # severe-error profiles from destroying the clock estimate in the
-    # development audit while retaining a genuine loss-based update.
-    PROFILE_SEARCH_RADIUS = 0.5,
+    # Held-out shift selection. The manuscript's estimator (eq. estimated-score)
+    # is the argmin of the cross-fitted RKHS profile loss over the WHOLE
+    # candidate set, solved by grid search plus one-dimensional refinement, so
+    # the package default is Inf (no localization). A finite radius restricts
+    # the search to that many years around the biomarker-clock initializer;
+    # it is a localized sensitivity arm, not part of the estimator, and any
+    # analysis that sets it must report the window.
+    PROFILE_SEARCH_RADIUS = Inf,
     # The clock initializer uses one characteristic kernel on the complete
     # covariate-adjusted biomarker history. Its neighbourhood size is selected
     # without survival outcomes by leave-one-out prediction of the noisy
@@ -287,9 +278,9 @@ silk_default_options <- function() {
 
     # Canonical architecture display names (registration x survival layer).
     METHOD_LABELS = c(
-      "SILK-Gaussian" = "SILK-Gaussian",
-      "SILK-Laplace" = "SILK-Laplace",
-      "SILK-Matern32" = "SILK-Matérn-3/2"
+      "SILK-Gaussian" = "DReg-Gaussian",
+      "SILK-Laplace" = "DReg-Laplace",
+      "SILK-Matern32" = "DReg-Matérn-3/2"
     ),
 
     SCHEDULE_LABELS = c(

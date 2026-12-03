@@ -23,6 +23,12 @@
 #'   NULL preserves the package convention of detecting B1, B2, ... columns.
 #' @param covariate_cols Character vector of subject-level covariate columns
 #'   used by the SILK survival layer.
+#' @param survival_biomarkers Character vector of visit-table biomarker columns
+#'   whose most recent pre-landmark values enter the survival feature map
+#'   g(stage, Hbar).  NULL (default) uses \code{biomarker_cols} (or the
+#'   detected biomarker columns), matching the calibrated estimand, which
+#'   conditions on the invariant history.  An explicit \code{character(0)}
+#'   requests a stage-plus-covariates layer with no biomarker features.
 #' @param engineered_covariates Named list of functions.  Each function takes a
 #'   data frame and returns one vector; the resulting named column is added to
 #'   both tables (subject-level values are propagated to visits).
@@ -42,7 +48,8 @@ silk_data_spec <- function(
     subject_id = "id", recorded_age = "A_obs", event_time = "U",
     event = "delta", visit_number = "visit", visit_age = "A_obs_il",
     visit_lag = "lag", biomarker_cols = NULL, covariate_cols = NULL,
-    engineered_covariates = NULL, template_input_covariates = NULL,
+    survival_biomarkers = NULL, engineered_covariates = NULL,
+    template_input_covariates = NULL,
     template_input_bandwidths = NULL, clock_covariates = NULL,
     anchor_covariates = NULL, anchor_mode = NULL) {
   scalar_character <- function(x, name, allow_null = FALSE) {
@@ -69,6 +76,12 @@ silk_data_spec <- function(
   visit_lag <- scalar_character(visit_lag, "visit_lag", allow_null = TRUE)
   biomarker_cols <- character_vector(biomarker_cols, "biomarker_cols")
   covariate_cols <- character_vector(covariate_cols, "covariate_cols")
+  if (!is.null(survival_biomarkers) && !is.character(survival_biomarkers)) {
+    stop("survival_biomarkers must be a character vector or NULL.", call. = FALSE)
+  }
+  if (is.character(survival_biomarkers) && length(survival_biomarkers)) {
+    survival_biomarkers <- character_vector(survival_biomarkers, "survival_biomarkers")
+  }
   template_input_covariates <- character_vector(
     template_input_covariates, "template_input_covariates"
   )
@@ -128,6 +141,7 @@ silk_data_spec <- function(
       visit_lag = visit_lag,
       biomarker_cols = biomarker_cols,
       covariate_cols = covariate_cols,
+      survival_biomarkers = survival_biomarkers,
       engineered_covariates = engineered_covariates,
       template_input_covariates = template_input_covariates,
       template_input_bandwidths = template_input_bandwidths,
@@ -202,22 +216,40 @@ prepare_silk_inputs <- function(subjects, visits, spec = NULL) {
     stop("visit_lag could not be computed for every visit row.", call. = FALSE)
   }
 
-  apply_engineered <- function(data) {
+  # Registration prediction may supply a pseudo subject table holding only the
+  # id and the recorded landmark; engineered covariates whose raw inputs are
+  # absent there are skipped (strict = FALSE). A genuine fit table -- one that
+  # carries the follow-up columns -- keeps the hard error, and the visit table
+  # is always strict, so a misconfigured engineered covariate still fails
+  # loudly on every fitting path.
+  apply_engineered <- function(data, strict = TRUE) {
     if (!length(spec$engineered_covariates)) return(data)
     for (nm in names(spec$engineered_covariates)) {
       value <- tryCatch(
         spec$engineered_covariates[[nm]](data),
-        error = function(e) stop("Engineered covariate '", nm, "' failed: ", conditionMessage(e), call. = FALSE)
+        error = function(e) {
+          if (strict) {
+            stop("Engineered covariate '", nm, "' failed: ", conditionMessage(e), call. = FALSE)
+          }
+          NULL
+        }
       )
+      if (is.null(value) || (!strict && length(value) == 0L)) next
       if (length(value) == 1L) value <- rep(value, nrow(data))
       if (length(value) != nrow(data)) {
-        stop("Engineered covariate '", nm, "' must return one value per row.", call. = FALSE)
+        if (strict) {
+          stop("Engineered covariate '", nm, "' must return one value per row.", call. = FALSE)
+        }
+        next
       }
       data[[nm]] <- value
     }
     data
   }
-  subjects <- apply_engineered(subjects)
+  subjects <- apply_engineered(
+    subjects,
+    strict = all(c("U", "delta") %in% names(subjects))
+  )
 
   # Raw baseline covariates are propagated before evaluating engineered visit
   # features, so a function such as function(d) d$X3^2 - 1 works on both

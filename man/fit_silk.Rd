@@ -12,7 +12,8 @@ fit_silk(
   shift_range = NULL,
   method = "SILK-Gaussian",
   registration = NULL,
-  biomarker_kernel = NULL
+  biomarker_kernel = NULL,
+  data_spec = NULL
 )
 }
 \arguments{
@@ -38,6 +39,9 @@ reuse exactly the same cross-fitted registration.}
 
 \item{biomarker_kernel}{Optional characteristic biomarker kernel used when
 \code{registration} is not supplied.}
+
+\item{data_spec}{Optional object from \code{silk_data_spec()} for arbitrary
+user column names and engineered covariates.}
 }
 \value{
 A fitted SILK model object (list) for use with \code{predict_silk}.
