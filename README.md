@@ -22,8 +22,8 @@ No error distribution has to be specified, only a range of plausible shifts.
 ## Installation
 
 ```r
-install.packages("remotes")
-remotes::install_github("mehrdadmhmdi/DReg")
+# install.packages("remotes")
+remotes::install_git("https://github.com/mehrdadmhmdi/DReg")
 ```
 
 ## Toy example
