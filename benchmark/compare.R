@@ -72,6 +72,42 @@ perf <- do.call(rbind, lapply(split(metrics, list(metrics$scenario, metrics$meth
                          ibs = mean(z$integrated_brier_score), ibs_se = se(z$integrated_brier_score),
                          auc = mean(z$mean_auc), auc_se = se(z$mean_auc))))
 perf <- merge(perf, paper_perf, by = c("method", "scenario"), suffixes = c("", "_paper"))
+
+# Same-seed check: the published per-replicate files of the confirmatory run
+# share task ids and seeds with the rerun. Skipped when they are absent.
+pub_raw <- file.path("example", "results", "outputs-confirmatory-50rep", "raw")
+same_seed <- NULL
+if (dir.exists(pub_raw)) {
+  pub_file <- function(kind, task) file.path(pub_raw, sprintf("%s_task_%04d.csv", kind, task))
+  diffs <- do.call(rbind, lapply(seq_len(nrow(registration)), function(i) {
+    r <- registration[i, ]
+    p <- utils::read.csv(pub_file("registration_diagnostics", r$task_id))
+    p <- p[p$sample_role == "test_heldout" & p$biomarker_kernel == r$biomarker_kernel, ]
+    pm <- utils::read.csv(pub_file("prediction_metrics", r$task_id))
+    m <- metrics[metrics$scenario == r$scenario & metrics$rep == r$rep, ]
+    m <- merge(m, pm, by = "method", suffixes = c("", "_pub"))
+    data.frame(scenario = r$scenario, rep = r$rep,
+               rmse = abs(r$stage_rmse - p$stage_rmse),
+               auc = max(abs(m$mean_auc - m$mean_auc_pub)),
+               ibs = max(abs(m$integrated_brier_score - m$integrated_brier_score_pub)))
+  }))
+  first_n <- sapply(paper_reg$scenario, function(s) {
+    tasks <- registration$task_id[registration$scenario == s]
+    mean(sapply(tasks, function(t) {
+      pm <- utils::read.csv(pub_file("prediction_metrics", t))
+      pm$mean_auc[pm$method == "SILK-Gaussian"]
+    }))
+  })
+  same_seed <- c(
+    sprintf(paste("Same-seed check against `%s`: over %d scenario-replicates, the largest",
+                  "absolute difference is %.1e in test calibrated RMSE, %.1e in mean AUC and",
+                  "%.1e in IBS (all three methods)."),
+            pub_raw, nrow(diffs), max(diffs$rmse), max(diffs$auc), max(diffs$ibs)),
+    "Differences from the paper columns therefore reflect which replicates were rerun.",
+    paste0("Published DReg (Gaussian) AUC over the same replicates: ",
+           paste(sprintf("%s %.3f", label[names(first_n)], first_n), collapse = ", "), ".")
+  )
+}
 method_name <- c("SILK-Gaussian" = "DReg (Gaussian)", "Recorded-Cox" = "Recorded-age Cox",
                  "Oracle-Cox" = "Oracle (latent-age) Cox")
 perf$Method <- method_name[perf$method]
@@ -100,7 +136,7 @@ plot_sim <- rbind(
 plot_sim$Scenario <- factor(label[plot_sim$scenario], levels = rev(label))
 g_sim <- ggplot(plot_sim, aes(.data$value, .data$Scenario, colour = .data$Method,
                               shape = .data$source)) +
-  geom_errorbarh(aes(xmin = .data$lo, xmax = .data$hi), height = 0.2, na.rm = TRUE,
+  geom_errorbar(aes(xmin = .data$lo, xmax = .data$hi), width = 0.2, orientation = "y", na.rm = TRUE,
                  position = position_dodge(width = 0.6)) +
   geom_point(size = 2.6, position = position_dodge(width = 0.6)) +
   scale_shape_manual(values = c(`Paper (50 reps)` = 4, `Rerun (5 reps, ±2 SE)` = 16)) +
@@ -175,6 +211,7 @@ lines <- c(
   md_table(reg_table), "",
   "## Simulation, prediction (IBS lower is better, mean AUC higher is better)", "",
   md_table(perf_table), "",
+  if (!is.null(same_seed)) c(same_seed, ""),
   "![simulation](benchmark_simulation.png)", ""
 )
 if (!is.null(macs_table)) {

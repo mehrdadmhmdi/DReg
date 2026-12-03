@@ -34,3 +34,4 @@ benchmark/results/sim_tmp_*/
 benchmark/results/macs/macs_predictions.csv
 benchmark/results/macs/macs_profile_diagnostics.csv
 benchmark/results/macs/figures/
+benchmark/results/*.log
