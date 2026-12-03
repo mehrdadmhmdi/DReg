@@ -89,9 +89,9 @@ final prediction file if any method fails.
 
 1. **SILK-Cox (Gaussian)** (`SILK-Cox`) — the SILK package end to end:
    nonparametric multivariate registration of CD4, CD4%, and CD8 histories
-   (`fit_silk_registration`), then the package's residual-time Cox layer on
+   (`dreg_register`), then the package's residual-time Cox layer on
    the calibrated state `g(stage, X1, X2, current B1, B2, B3)` via
-   `fit_silk` / `predict_silk`.
+   `dreg_fit` / `predict`.
 2. **Recorded-clock Cox** (`Cox-Recorded`) — the primary benchmark: a
    dynamic-prediction Cox that uses only the recorded time information
    (which carries the origin error) plus baseline demographics
@@ -111,7 +111,7 @@ Recorded-clock Cox (what calibration plus biomarker history buys over the
 error-prone clock) and SILK-Cox versus MMLM-Cox (principled calibration
 versus parametric smoothing). All arms share the SILK package's
 residual-time Cox layer (`fit_residual_cox`) and feature builder
-(`silk_survival_features`); no survival-layer code is duplicated in this
+(`dreg_features`); no survival-layer code is duplicated in this
 folder.
 
 ### Primary biomarkers

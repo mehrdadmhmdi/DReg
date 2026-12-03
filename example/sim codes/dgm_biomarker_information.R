@@ -35,7 +35,7 @@
 # =============================================================================
 
 suppressPackageStartupMessages({
-  library(SILK)
+  library(DReg)
 })
 source(file.path("R", "cfg.R"))
 
@@ -98,8 +98,8 @@ rows <- lapply(SCENARIOS_ALL, function(scn) {
   sc <- get_scenario(scn)
   reps <- lapply(seq_len(N_REP), function(r) {
     s <- SEED + 1000L * r
-    train <- generate_dataset_fixed(N, scn, seed = s)
-    test  <- generate_dataset_fixed(N, scn, seed = s + 1L)
+    train <- dreg_simulate(N, scn, seed = s)
+    test  <- dreg_simulate(N, scn, seed = s + 1L)
     all_markers <- bio_columns(train$visits)
     b1_lm <- fit_predict_rmse(
       landmark_matrix(train, "B1"), train$subjects$A_star,

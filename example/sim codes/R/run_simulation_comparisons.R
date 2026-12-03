@@ -5,14 +5,14 @@
 # =============================================================================
 
 source_silk_prediction_modules <- function() {
-  if (!requireNamespace("SILK", quietly = TRUE)) {
+  if (!requireNamespace("DReg", quietly = TRUE)) {
     stop(
       "The SILK package is not installed in this R library. Run the cluster ",
       "package-preparation script before task.R.",
       call. = FALSE
     )
   }
-  suppressPackageStartupMessages(library(SILK))
+  suppressPackageStartupMessages(library(DReg))
   source(file.path("R", "cfg.R"))
   source(file.path("R", "methods_common.R"))
   source(file.path("R", "methods_survival_benchmarks.R"))
@@ -90,20 +90,20 @@ fit_one_prediction_method <- function(method, train, cell, seed_base,
     "TimeError-Integrated-Landmark" = fit_timeerror_integrated_landmark(
       train$subjects, train$visits, seed = seed_base + 503L
     ),
-    "SILK-Gaussian" = fit_silk(
+    "SILK-Gaussian" = dreg_fit(
       train$subjects, train$visits,
       method = "SILK-Gaussian", registration = require_shared_registration(),
-      data_spec = SILK_DATA_SPEC
+      data_spec = SILK_DATA_SPEC, time_scale = DREG_TIME_SCALE
     ),
-    "SILK-Laplace" = fit_silk(
+    "SILK-Laplace" = dreg_fit(
       train$subjects, train$visits,
       method = "SILK-Laplace", registration = require_shared_registration("laplace"),
-      data_spec = SILK_DATA_SPEC
+      data_spec = SILK_DATA_SPEC, time_scale = DREG_TIME_SCALE
     ),
-    "SILK-Matern32" = fit_silk(
+    "SILK-Matern32" = dreg_fit(
       train$subjects, train$visits,
       method = "SILK-Matern32", registration = require_shared_registration("matern32"),
-      data_spec = SILK_DATA_SPEC
+      data_spec = SILK_DATA_SPEC, time_scale = DREG_TIME_SCALE
     ),
     "Oracle-Cox" = fit_oracle_cox(train$subjects),
     "Oracle-Beran" = fit_oracle_beran(train$subjects),
@@ -132,9 +132,9 @@ predict_one_prediction_method <- function(method, fit, test, cell, horizons = PR
     "DeepSurv" = do.call(predict_deepsurv_observed, c(list(fit, test$subjects, test$visits), args)),
     "RSF" = do.call(predict_rsf_observed, c(list(fit, test$subjects, test$visits), args)),
     "TimeError-Integrated-Landmark" = do.call(predict_timeerror_integrated_landmark, c(list(fit, test$subjects, test$visits), args)),
-    "SILK-Gaussian" = do.call(predict_silk, c(list(fit, test$subjects, test$visits), args)),
-    "SILK-Laplace" = do.call(predict_silk, c(list(fit, test$subjects, test$visits), args)),
-    "SILK-Matern32" = do.call(predict_silk, c(list(fit, test$subjects, test$visits), args)),
+    "SILK-Gaussian" = do.call(predict, c(list(fit, test$subjects, test$visits), args)),
+    "SILK-Laplace" = do.call(predict, c(list(fit, test$subjects, test$visits), args)),
+    "SILK-Matern32" = do.call(predict, c(list(fit, test$subjects, test$visits), args)),
     "Oracle-Cox" = do.call(predict_oracle_cox, c(list(fit, test$subjects), args)),
     "Oracle-Beran" = do.call(predict_oracle_beran, c(list(fit, test$subjects), args)),
     stop("Unknown method: ", method, call. = FALSE)
@@ -251,7 +251,7 @@ run_all_methods <- function(train, test, cell, seed_base) {
   registration_warnings <- stats::setNames(rep("", length(required_kernels)), required_kernels)
   for (kernel in required_kernels) {
     registration_start <- proc.time()[3]
-    registration_result <- run_with_warnings(fit_silk_registration(
+    registration_result <- run_with_warnings(dreg_register(
       train$subjects, train$visits,
       shift_grid = make_shift_grid(cell$scenario),
       seed = seed_base + 211L,
@@ -302,7 +302,7 @@ registration_metric_row <- function(registration, subjects, visits, cell,
     prediction <- registration$train_stage
     prediction <- prediction[match(subjects$id, prediction$id), , drop = FALSE]
   } else {
-    prediction <- predict_silk_registration(registration, visits,
+    prediction <- predict(registration, visits,
                                             new_subjects = subjects)
     prediction <- prediction[match(subjects$id, prediction$id), , drop = FALSE]
   }
@@ -420,8 +420,8 @@ run_simulation_comparisons <- function(cell) {
     seed_base <- GLOBAL_SEED + 100000L * cell$task_id + 1000L * cell$rep
   }
   t0 <- proc.time()[3]
-  train <- generate_dataset_fixed(cell$n_train, cell$scenario, cell$schedule, seed = seed_base + 11L)
-  test <- generate_dataset_fixed(cell$n_test, cell$scenario, cell$schedule, seed = seed_base + 29L)
+  train <- dreg_simulate(cell$n_train, cell$scenario, cell$schedule, seed = seed_base + 11L)
+  test <- dreg_simulate(cell$n_test, cell$scenario, cell$schedule, seed = seed_base + 29L)
 
   results <- run_all_methods(train, test, cell, seed_base)
   registration_diagnostics <- collect_registration_diagnostics(

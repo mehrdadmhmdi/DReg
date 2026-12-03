@@ -23,3 +23,4 @@ Invisible NULL.
 \description{
 Save a ggplot to file
 }
+\keyword{internal}

@@ -1,148 +1,95 @@
-# SILK: Shift-Invariant Learned Kernel for Survival Prediction
+# DReg: distributional registration for survival prediction
 
-R package implementing SILK for absolute-risk prediction in the presence of
-common origin-time measurement error. The registration layer uses an exact
-characteristic kernel on standardized biomarker vectors: Gaussian RBF by
-default, with Laplace and Matern-3/2 alternatives. The implemented RKHS loss is
-not replaced by engineered biomarker moments or a finite biomarker feature map.
+When the recorded start of a disease process (seroconversion, diagnosis,
+exposure) is off by an unknown amount that differs between people, a risk
+model built on the recorded age inherits that error. **DReg** estimates each
+person's origin shift from their biomarker history and predicts risk on the
+corrected (calibrated) age.
+
+How it works:
+
+1. A kernel mean embedding template learns what the biomarker distribution
+   looks like at each latent age.
+2. Each subject's biomarker visits are slid along the age axis. The shift
+   whose aligned history best matches the template is that subject's
+   estimated origin shift. Shifts are cross-fitted so that a subject's
+   template never saw that subject.
+3. A Cox model on the calibrated landmark age, covariates and current
+   biomarker values gives absolute risks at chosen horizons.
+
+No error distribution has to be specified, only a range of plausible shifts.
 
 ## Installation
 
-Install directly from GitHub:
-
 ```r
-# 1. Install the remotes package if you haven't already
 install.packages("remotes")
-# 2. Use the full HTTPS URL
-remotes::install_git("https://github.com/mehrdadmhmdi/SILK.git", dependencies = TRUE)
+remotes::install_github("mehrdadmhmdi/DReg")
 ```
 
-## Data layout
-
-SILK accepts one subject-level table and one longitudinal visit table. For
-backward compatibility, the canonical columns are `id`, `A_obs`, `U`,
-`delta`, `visit`, `lag`, `A_obs_il`, and `B1`, `B2`, .... For an R-ready
-application, use `silk_data_spec()` instead: it maps arbitrary source column
-names, selects the biomarker and survival covariates, and accepts named
-functions for engineered covariates. The package does not assume or create
-`X3^2 - 1`; that feature is created only when the user requests it.
-
-## Analysis example
+## Toy example
 
 ```r
-library(SILK)
+library(DReg)
 
-# Replace these paths with the prepared analysis tables.
-train_subjects <- read.csv("train_subjects.csv")
-train_visits   <- read.csv("train_visits.csv")
-test_subjects  <- read.csv("test_subjects.csv")
-test_visits    <- read.csv("test_visits.csv")
+# Simulated cohort with a known origin error (sd 6 years)
+train <- dreg_simulate(150, "mean_moderate", seed = 1)
+test  <- dreg_simulate(100, "mean_moderate", seed = 2)
+head(train$subjects)  # id, A_obs (recorded landmark age), U (follow-up), delta (event), X1..X4
+head(train$visits)    # id, visit, A_obs_il (recorded age at the visit), B1..B4 (biomarkers)
 
-spec <- silk_data_spec(
-  subject_id = "subject_id",
-  recorded_age = "age_recorded",
-  event_time = "follow_up",
-  event = "status",
-  visit_number = "visit_no",
-  visit_age = "age_at_visit",
-  visit_lag = NULL,
+# Fit: registration + survival layer (about 10 seconds)
+fit <- dreg_fit(train$subjects, train$visits, shift_range = c(-8, 8), seed = 1)
+fit
+
+# Estimated origin shifts of new subjects versus the simulated truth
+shifts <- predict(fit$registration, test$visits)
+cor(shifts$e_hat, test$subjects$eps[match(shifts$id, test$subjects$id)])  # about 0.7
+
+# Absolute risk 1 to 4 years after the landmark
+pred <- predict(fit, test$subjects, test$visits, horizons = 1:4)
+
+# Censoring-aware evaluation: IPCW AUC, Brier score, calibration
+ev <- dreg_evaluate(pred)
+ev
+
+# Plots
+plot(fit)                     # cross-fitted shifts ("ages" and "gap" also available)
+plot(ev)                      # AUC by horizon ("brier", "calibration")
+plot(pred)                    # risk curves of a few subjects
+plot(dreg_profiles(fit, test$visits, ids = 1:4))  # registration loss over candidate shifts
+```
+
+## Your own data
+
+You need two tables. The subject table has one row per person with the
+recorded landmark age, the follow-up time after the landmark, the event
+indicator and covariates. The visit table has one row per biomarker
+measurement with the recorded age at the visit. Map your column names with
+`dreg_spec()`:
+
+```r
+spec <- dreg_spec(
+  subject_id = "pid", recorded_age = "age_landmark",
+  event_time = "followup", event = "aids",
+  visit_number = NULL,                  # number visits by age within person
+  visit_age = "age_visit", visit_lag = NULL,
   biomarker_cols = c("cd4", "cd8"),
-  covariate_cols = c("sex", "baseline_age"),
-  engineered_covariates = list(
-    baseline_age_sq = function(data) data[["baseline_age"]]^2 - 1
-  ),
-  template_input_covariates = c("sex", "baseline_age_sq", "lag"),
-  anchor_mode = "intercept"
+  covariate_cols = c("age_entry", "nonwhite")
 )
-
-# Fit the registration once. The shift range is the scientifically plausible
-# range of origin-time offsets in the application.
-registration <- fit_silk_registration(
-  train_subjects, train_visits,
-  shift_range = c(-12, 12), seed = 1, data_spec = spec
-)
-
-# Inspect cross-fitted training shifts and profile diagnostics before fitting
-# the survival layer.
-head(registration$train_stage)
-
-fit <- fit_silk(
-  train_subjects, train_visits,
-  registration = registration, data_spec = spec
-)
-
-# Predict absolute risk at the requested horizons.
-predictions <- predict_silk(
-  fit, test_subjects, test_visits,
-  horizons = c(1, 2, 3, 4)
-)
-head(predictions)
-
-# If outcome columns are available in the test subject table, evaluate Brier
-# score, AUC, and calibration using the common prediction-frame interface.
-metrics <- evaluate_prediction_frame(predictions)
-metrics$summary
+fit <- dreg_fit(subjects, visits, shift_range = c(-10, 10), seed = 1, data_spec = spec)
 ```
 
-## Registration diagnostics
+Covariates must be numeric (code categories as 0/1 columns) and complete.
+Check the gap diagnostics (`fit$registration$train_stage$gap_q1`,
+`plot(fit, type = "gap")`). A small gap means that different shifts fit the
+biomarker history almost equally well, so that subject's shift is weakly
+identified. Tuning options are listed in `names(dreg_default_options())` and
+set with `dreg_options()`. Registration uses all available cores; set
+`dreg_options(N_CORES = 1)` to run serially.
 
-`fit_silk_registration()` returns cross-fitted training shifts and the final
-template used for new subjects. Review boundary indicators and the profile gaps
-`gap_q1` and `gap_q2`; small gaps indicate that materially different shifts
-have nearly the same registration loss and should not be treated as strongly
-identified estimates.
+## Reproducing the paper
 
-For a new dataset, `predict_silk_registration()` returns the estimated shift,
-the biomarker-clock initializer, the grid minimum, boundary status, and profile
-gaps without fitting or predicting the survival outcome.
-
-## Visualization
-
-With `ggplot2` installed:
-
-```r
-library(ggplot2)
-
-# Publication-quality theme
-p <- ggplot(predictions, aes(x = risk_pred)) +
-  geom_histogram(bins = 30) +
-  theme_silk()
-
-# Method comparison palette
-method_palette()
-```
-
-## Configuration
-
-All tuning parameters are adjustable via `silk_options()`:
-
-```r
-# View current settings
-silk_opt("SHIFT_GRID_STEP")
-
-# Change registration grid resolution
-silk_options(SHIFT_GRID_STEP = 0.1, N_FOLDS = 10)
-
-# Select an exact characteristic biomarker kernel and its bandwidth rule.
-silk_options(BIOMARKER_KERNEL = "gaussian")
-silk_options(BIOMARKER_BANDWIDTH = "median")
-
-# These settings control the conditional template-input feature map and its
-# numerical ridge fit; they do not approximate the biomarker kernel itself.
-silk_options(TEMPLATE_INPUT_FEATURES = 32,
-             TEMPLATE_RIDGE_LAMBDA = 0.001,
-             N_CORES = 4)
-
-# See all defaults
-str(silk_default_options())
-```
-
-## Dependencies
-
-**Required:** survival, stats, rlang
-
-**Optional:** ggplot2 (visualization), nlme (mixed-model biomarker prediction)
-
-## License
-
-MIT
+`example/sim codes/` holds the simulation study and
+`example/real_datasets/MACS/` the MACS analysis. `benchmark/` re-runs a subset
+of both with this package version and compares the results with the published
+tables.

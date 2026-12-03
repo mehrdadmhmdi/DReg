@@ -1,20 +1,19 @@
-Package: SILK
+Package: DReg
 Type: Package
-Title: Shift-Invariant Learned Kernel for Survival Prediction Under Origin-Time Error
-Version: 0.1.0
+Title: Distributional Registration for Survival Prediction Under Origin-Time Error
+Version: 0.2.0
 Authors@R: person("Mehrdad", "Mohammadi", email = "mohammadi.mehrdad93@gmail.com", role = c("aut", "cre"))
-Author: Mehrdad Mohammadi [aut, cre]
-Maintainer: Mehrdad Mohammadi <mohammadi.mehrdad93@gmail.com>
-Description: Implements the SILK (Shift-Invariant Learned Kernel) method for
-    absolute risk prediction under common origin-time measurement error. SILK
-    registers biomarker trajectories using exact characteristic Gaussian,
-    Laplace, or Matern biomarker kernels and a conditional mean embedding,
-    then calibrates landmark ages for survival prediction. Comparator
-    implementations and simulation rosters are maintained by application code
-    that calls SILK.
+Description: Absolute risk prediction when the recorded origin of a disease
+    process (for example seroconversion age) carries subject-specific error.
+    Each subject's origin shift is estimated by registering the subject's
+    biomarker history to a conditional kernel mean embedding template, using
+    the exact loss of a characteristic Gaussian, Laplace, or Matern-3/2
+    biomarker kernel with cross-fitting. A Cox model on the calibrated
+    landmark age then gives absolute risks. Includes censoring-aware
+    evaluation (IPCW AUC, Brier score, calibration), diagnostic plots, and a
+    simulator for toy examples.
 License: MIT + file LICENSE
 Encoding: UTF-8
-LazyData: true
 Depends: R (>= 3.5.0)
 Imports:
     survival,
@@ -31,4 +30,4 @@ Suggests:
     withr,
     pkgload
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1

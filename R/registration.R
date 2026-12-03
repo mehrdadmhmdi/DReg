@@ -1,6 +1,6 @@
 # =============================================================================
 # registration.R
-# Characteristic-kernel SILK registration
+# Characteristic-kernel DReg registration
 # =============================================================================
 
 # The biomarker loss implemented here is exactly
@@ -19,7 +19,7 @@
 
 # ----------------------------- Kernel utilities -----------------------------
 
-#' @keywords internal
+#' @noRd
 make_scaler <- function(x) {
   x <- as.matrix(x)
   if (!nrow(x) || !ncol(x) || any(!is.finite(x))) {
@@ -31,7 +31,7 @@ make_scaler <- function(x) {
   list(center = center, scale = scale)
 }
 
-#' @keywords internal
+#' @noRd
 apply_scaler <- function(x, scaler) {
   x <- as.matrix(x)
   if (ncol(x) != length(scaler$center)) {
@@ -45,7 +45,7 @@ apply_scaler <- function(x, scaler) {
   x
 }
 
-#' @keywords internal
+#' @noRd
 pairwise_squared_distance <- function(x, y = NULL) {
   x <- as.matrix(x)
   if (is.null(y)) y <- x
@@ -57,7 +57,7 @@ pairwise_squared_distance <- function(x, y = NULL) {
   pmax(distance, 0)
 }
 
-#' @keywords internal
+#' @noRd
 gaussian_rbf_kernel <- function(x, y = NULL, bandwidth) {
   bandwidth <- as.numeric(bandwidth)[1L]
   if (!is.finite(bandwidth) || bandwidth <= 0) {
@@ -66,7 +66,7 @@ gaussian_rbf_kernel <- function(x, y = NULL, bandwidth) {
   exp(-pairwise_squared_distance(x, y) / (2 * bandwidth^2))
 }
 
-#' @keywords internal
+#' @noRd
 laplace_kernel <- function(x, y = NULL, bandwidth) {
   bandwidth <- as.numeric(bandwidth)[1L]
   if (!is.finite(bandwidth) || bandwidth <= 0) {
@@ -75,7 +75,7 @@ laplace_kernel <- function(x, y = NULL, bandwidth) {
   exp(-sqrt(pairwise_squared_distance(x, y)) / bandwidth)
 }
 
-#' @keywords internal
+#' @noRd
 matern32_kernel <- function(x, y = NULL, bandwidth) {
   bandwidth <- as.numeric(bandwidth)[1L]
   if (!is.finite(bandwidth) || bandwidth <= 0) {
@@ -85,10 +85,10 @@ matern32_kernel <- function(x, y = NULL, bandwidth) {
   (1 + radius) * exp(-radius)
 }
 
-#' @keywords internal
+#' @noRd
 normalize_biomarker_kernel <- function(kernel = NULL) {
   if (is.null(kernel) || !length(kernel) || !nzchar(trimws(as.character(kernel)[1L]))) {
-    kernel <- silk_opt("BIOMARKER_KERNEL")
+    kernel <- dreg_opt("BIOMARKER_KERNEL")
   }
   key <- tolower(gsub("[^a-z0-9]", "", trimws(as.character(kernel)[1L])))
   canonical <- switch(
@@ -112,7 +112,7 @@ normalize_biomarker_kernel <- function(kernel = NULL) {
   canonical
 }
 
-#' @keywords internal
+#' @noRd
 evaluate_biomarker_kernel <- function(x, y = NULL, builder) {
   if (is.null(builder$kernel) || is.null(builder$bandwidth)) {
     stop("Invalid biomarker-kernel builder.", call. = FALSE)
@@ -126,7 +126,7 @@ evaluate_biomarker_kernel <- function(x, y = NULL, builder) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 biomarker_kernel_label <- function(kernel) {
   switch(
     normalize_biomarker_kernel(kernel),
@@ -136,10 +136,10 @@ biomarker_kernel_label <- function(kernel) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 median_distance_bandwidth <- function(x, max_points = NULL) {
   x <- as.matrix(x)
-  if (is.null(max_points)) max_points <- silk_opt("BIOMARKER_BANDWIDTH_MAX_POINTS")
+  if (is.null(max_points)) max_points <- dreg_opt("BIOMARKER_BANDWIDTH_MAX_POINTS")
   n <- nrow(x)
   if (n < 2L) return(1)
   max_points <- suppressWarnings(as.integer(max_points)[1L])
@@ -153,7 +153,7 @@ median_distance_bandwidth <- function(x, max_points = NULL) {
   if (!is.finite(bandwidth) || bandwidth <= 0) 1 else bandwidth
 }
 
-#' @keywords internal
+#' @noRd
 make_biomarker_kernel_builder <- function(visits_df, biomarker_kernel = NULL,
                                           biomarker_cols = NULL) {
   columns <- if (is.null(biomarker_cols)) bio_columns(visits_df) else {
@@ -168,14 +168,14 @@ make_biomarker_kernel_builder <- function(visits_df, biomarker_kernel = NULL,
   biomarkers <- as.matrix(visits_df[, columns, drop = FALSE])
   scaler <- make_scaler(biomarkers)
   standardized <- apply_scaler(biomarkers, scaler)
-  specification <- silk_opt("BIOMARKER_BANDWIDTH")
+  specification <- dreg_opt("BIOMARKER_BANDWIDTH")
   # Multiplier on the selected bandwidth. The confirmatory default is 1, which
   # reproduces the median heuristic exactly. Values other than 1 are used only
   # to run a prespecified bandwidth ladder as a sensitivity analysis; the median
   # heuristic is measured in standardized biomarker-space units, not years, so
   # it is not assumed to be misscaled until the ladder shows it is.
   bandwidth_scale <- suppressWarnings(
-    as.numeric(silk_opt("BIOMARKER_BANDWIDTH_SCALE"))[1L]
+    as.numeric(dreg_opt("BIOMARKER_BANDWIDTH_SCALE"))[1L]
   )
   if (!is.finite(bandwidth_scale) || bandwidth_scale <= 0) bandwidth_scale <- 1
   numeric_bandwidth <- suppressWarnings(as.numeric(specification)[1L])
@@ -206,7 +206,7 @@ make_biomarker_kernel_builder <- function(visits_df, biomarker_kernel = NULL,
   )
 }
 
-#' @keywords internal
+#' @noRd
 apply_biomarker_builder <- function(visits_df, builder) {
   missing_columns <- setdiff(builder$biomarker_cols, names(visits_df))
   if (length(missing_columns)) {
@@ -221,7 +221,7 @@ apply_biomarker_builder <- function(visits_df, builder) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 longitudinal_kernel_signal <- function(visits_df, standardized, builder) {
   similarities <- numeric(0)
   negative_lag_distance <- numeric(0)
@@ -260,7 +260,7 @@ longitudinal_kernel_signal <- function(visits_df, standardized, builder) {
 #' @return Logical scalar.
 #' @keywords internal
 clock_gate_disables <- function(longitudinal_signal) {
-  minimum <- suppressWarnings(as.numeric(silk_opt("CLOCK_SIGNAL_MIN")))
+  minimum <- suppressWarnings(as.numeric(dreg_opt("CLOCK_SIGNAL_MIN")))
   if (!length(minimum) || !is.finite(minimum[1L])) return(FALSE)
   # Length-zero inputs (NULL, numeric(0), a dropped list element) are as
   # non-evaluable as NA and must not be fed to `||`, which errors on
@@ -271,7 +271,7 @@ clock_gate_disables <- function(longitudinal_signal) {
   value < minimum[1L]
 }
 
-#' @keywords internal
+#' @noRd
 with_preserved_seed <- function(seed, expr) {
   if (is.null(seed) || !length(seed) || !is.finite(seed[1L])) return(force(expr))
   had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
@@ -287,17 +287,17 @@ with_preserved_seed <- function(seed, expr) {
   force(expr)
 }
 
-#' @keywords internal
+#' @noRd
 template_covariate_bandwidth <- function(name, bandwidths = NULL) {
   value <- if (!is.null(bandwidths) && name %in% names(bandwidths)) {
     bandwidths[[name]]
   } else switch(
     name,
-    X1 = silk_opt("H_X_BANDWIDTH"),
-    X2 = silk_opt("H_X2_BANDWIDTH"),
-    X3 = silk_opt("H_X3_BANDWIDTH"),
-    X4 = silk_opt("H_X4_BANDWIDTH"),
-    lag = silk_opt("H_LAG_BANDWIDTH"),
+    X1 = dreg_opt("H_X_BANDWIDTH"),
+    X2 = dreg_opt("H_X2_BANDWIDTH"),
+    X3 = dreg_opt("H_X3_BANDWIDTH"),
+    X4 = dreg_opt("H_X4_BANDWIDTH"),
+    lag = dreg_opt("H_LAG_BANDWIDTH"),
     1
   )
   value <- as.numeric(value)[1L]
@@ -307,22 +307,22 @@ template_covariate_bandwidth <- function(name, bandwidths = NULL) {
   value
 }
 
-#' @keywords internal
+#' @noRd
 make_input_kernel_builder <- function(visits_df, input_spec = NULL) {
-  dimension <- suppressWarnings(as.integer(silk_opt("TEMPLATE_INPUT_FEATURES"))[1L])
+  dimension <- suppressWarnings(as.integer(dreg_opt("TEMPLATE_INPUT_FEATURES"))[1L])
   if (!is.finite(dimension) || dimension < 2L || dimension %% 2L != 0L) {
     stop("TEMPLATE_INPUT_FEATURES must be an even integer of at least two.", call. = FALSE)
   }
   requested <- if (!is.null(input_spec) && !is.null(input_spec$template_input_covariates)) {
     as.character(input_spec$template_input_covariates)
-  } else as.character(silk_opt("TEMPLATE_INPUT_COVARIATES"))
+  } else as.character(dreg_opt("TEMPLATE_INPUT_COVARIATES"))
   covariates <- intersect(requested, names(visits_df))
   bandwidth_overrides <- if (!is.null(input_spec)) input_spec$template_input_bandwidths else NULL
   input_names <- c("candidate_age", covariates)
   bandwidths <- c(
     candidate_age = if (!is.null(bandwidth_overrides) && "candidate_age" %in% names(bandwidth_overrides)) {
       as.numeric(bandwidth_overrides[["candidate_age"]])[1L]
-    } else as.numeric(silk_opt("H_A_BANDWIDTH"))[1L],
+    } else as.numeric(dreg_opt("H_A_BANDWIDTH"))[1L],
     stats::setNames(vapply(
       covariates, template_covariate_bandwidth, numeric(1),
       bandwidths = bandwidth_overrides
@@ -333,7 +333,7 @@ make_input_kernel_builder <- function(visits_df, input_spec = NULL) {
   }
   n_frequency <- dimension %/% 2L
   frequency <- with_preserved_seed(
-    silk_opt("TEMPLATE_FEATURE_SEED"),
+    dreg_opt("TEMPLATE_FEATURE_SEED"),
     matrix(
       stats::rnorm(length(input_names) * n_frequency),
       nrow = length(input_names), ncol = n_frequency
@@ -350,7 +350,7 @@ make_input_kernel_builder <- function(visits_df, input_spec = NULL) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 template_input_matrix <- function(candidate_age, visits_df, builder) {
   candidate_age <- as.numeric(candidate_age)
   if (length(candidate_age) != nrow(visits_df)) {
@@ -379,16 +379,16 @@ template_input_matrix <- function(candidate_age, visits_df, builder) {
   input
 }
 
-#' @keywords internal
+#' @noRd
 apply_input_kernel_builder <- function(candidate_age, visits_df, builder) {
   input <- template_input_matrix(candidate_age, visits_df, builder)
   angle <- input %*% builder$frequency
   sqrt(1 / builder$n_frequency) * cbind(cos(angle), sin(angle))
 }
 
-#' @keywords internal
+#' @noRd
 safe_chol <- function(matrix, base_jitter = NULL) {
-  if (is.null(base_jitter)) base_jitter <- silk_opt("TEMPLATE_NUMERICAL_JITTER")
+  if (is.null(base_jitter)) base_jitter <- dreg_opt("TEMPLATE_NUMERICAL_JITTER")
   matrix <- (matrix + t(matrix)) / 2
   jitter <- max(0, as.numeric(base_jitter)[1L])
   for (attempt in 0:7) {
@@ -402,23 +402,23 @@ safe_chol <- function(matrix, base_jitter = NULL) {
   stop("Template ridge system is not numerically positive definite.", call. = FALSE)
 }
 
-#' @keywords internal
+#' @noRd
 chol_solve <- function(chol_factor, right_hand_side) {
   backsolve(chol_factor, forwardsolve(t(chol_factor), right_hand_side))
 }
 
 # ----------------------------- Parallel helpers -----------------------------
 
-#' @keywords internal
-silk_parallel_lapply <- function(X, FUN, ...) {
-  n_cores <- min(silk_resolve_cores(), length(X))
-  nested <- nzchar(Sys.getenv("SILK_PARALLEL_ACTIVE"))
+#' @noRd
+dreg_parallel_lapply <- function(X, FUN, ...) {
+  n_cores <- min(dreg_resolve_cores(), length(X))
+  nested <- nzchar(Sys.getenv("DREG_PARALLEL_ACTIVE"))
   if (n_cores <= 1L || nested || !requireNamespace("parallel", quietly = TRUE)) {
     return(lapply(X, FUN, ...))
   }
 
-  Sys.setenv(SILK_PARALLEL_ACTIVE = "1")
-  on.exit(Sys.unsetenv("SILK_PARALLEL_ACTIVE"), add = TRUE)
+  Sys.setenv(DREG_PARALLEL_ACTIVE = "1")
+  on.exit(Sys.unsetenv("DREG_PARALLEL_ACTIVE"), add = TRUE)
 
   if (.Platform$OS.type == "unix") {
     result <- parallel::mclapply(
@@ -431,30 +431,45 @@ silk_parallel_lapply <- function(X, FUN, ...) {
     return(result)
   }
 
-  if (!requireNamespace("SILK", quietly = TRUE)) return(lapply(X, FUN, ...))
+  # PSOCK workers must load the same installed copy the parent uses. A
+  # development session (pkgload::load_all) has no installed copy to load, so
+  # it runs serially rather than mixing in a stale installed version.
+  package_dir <- getNamespaceInfo(asNamespace("DReg"), "path")
+  if (!file.exists(file.path(package_dir, "Meta", "package.rds"))) {
+    if (is.null(getOption("dreg.serial_note"))) {
+      options(dreg.serial_note = TRUE)
+      message("DReg is loaded from source, not an installed library; running serially.")
+    }
+    return(lapply(X, FUN, ...))
+  }
   cluster <- tryCatch(parallel::makePSOCKcluster(n_cores), error = function(e) NULL)
   if (is.null(cluster)) return(lapply(X, FUN, ...))
   on.exit(parallel::stopCluster(cluster), add = TRUE)
-  current_options <- options()[grep("^silk\\.", names(options()), value = TRUE)]
+  current_options <- options()[grep("^dreg\\.", names(options()), value = TRUE)]
   initialized <- tryCatch({
-    parallel::clusterCall(cluster, function(option_values) {
-      suppressWarnings(suppressMessages(library(SILK)))
+    parallel::clusterCall(cluster, function(option_values, lib_paths, lib_loc) {
+      .libPaths(lib_paths)
+      suppressWarnings(suppressMessages(library("DReg", lib.loc = lib_loc,
+                                                character.only = TRUE)))
       options(option_values)
-      Sys.setenv(SILK_PARALLEL_ACTIVE = "1")
+      Sys.setenv(DREG_PARALLEL_ACTIVE = "1")
       invisible(NULL)
-    }, current_options)
+    }, current_options, .libPaths(), dirname(package_dir))
     TRUE
   }, error = function(e) FALSE)
-  if (!initialized) return(lapply(X, FUN, ...))
+  if (!initialized) {
+    warning("Parallel workers could not load DReg; running serially.", call. = FALSE)
+    return(lapply(X, FUN, ...))
+  }
   result <- tryCatch(parallel::parLapply(cluster, X, FUN, ...), error = function(e) NULL)
   if (is.null(result)) lapply(X, FUN, ...) else result
 }
 
 # ----------------------------- Anchor helpers -------------------------------
 
-#' @keywords internal
+#' @noRd
 anchor_basis <- function(subjects, ids, mode = NULL, anchor_covariates = NULL) {
-  if (is.null(mode)) mode <- silk_opt("ANCHOR_MODE")
+  if (is.null(mode)) mode <- dreg_opt("ANCHOR_MODE")
   matched <- subjects[match(ids, subjects$id), , drop = FALSE]
   if (anyNA(matched$id)) stop("Registration ids are missing from subjects.", call. = FALSE)
   if (identical(mode, "intercept")) {
@@ -462,7 +477,10 @@ anchor_basis <- function(subjects, ids, mode = NULL, anchor_covariates = NULL) {
     colnames(basis) <- "intercept"
     return(basis)
   }
-  if (is.null(anchor_covariates)) anchor_covariates <- "X1"
+  if (!length(anchor_covariates)) {
+    stop("ANCHOR_MODE = 'rx' needs anchor_covariates (set them in dreg_spec()).",
+         call. = FALSE)
+  }
   anchor_covariates <- unique(as.character(anchor_covariates))
   missing <- setdiff(anchor_covariates, names(matched))
   if (length(missing)) {
@@ -480,7 +498,7 @@ anchor_basis <- function(subjects, ids, mode = NULL, anchor_covariates = NULL) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 project_to_anchor <- function(shift, anchor, lower, upper) {
   anchor <- as.matrix(anchor)
   if (ncol(anchor) == 0L) return(pmin(pmax(shift, lower), upper))
@@ -493,23 +511,23 @@ project_to_anchor <- function(shift, anchor, lower, upper) {
   pmin(pmax(as.numeric(shift - adjustment), lower), upper)
 }
 
-#' @keywords internal
+#' @noRd
 shift_ridge_matrix <- function(grid, n) {
-  penalty <- suppressWarnings(as.numeric(silk_opt("SHIFT_RIDGE"))[1L])
+  penalty <- suppressWarnings(as.numeric(dreg_opt("SHIFT_RIDGE"))[1L])
   if (!is.finite(penalty) || penalty <= 0) return(NULL)
   matrix(penalty * grid^2, nrow = n, ncol = length(grid), byrow = TRUE)
 }
 
-#' @keywords internal
+#' @noRd
 constrained_grid_update <- function(loss, grid, anchor, center_shift = NULL) {
   n <- nrow(loss)
   anchor <- as.matrix(anchor)
   if (nrow(anchor) != n) stop("anchor has the wrong number of rows.", call. = FALSE)
   lower <- min(grid)
   upper <- max(grid)
-  step <- as.numeric(silk_opt("SHIFT_GRID_STEP"))
+  step <- as.numeric(dreg_opt("SHIFT_GRID_STEP"))
   ridge <- shift_ridge_matrix(grid, n)
-  local_radius <- as.numeric(silk_opt("ALT_LOCAL_RADIUS"))[1L]
+  local_radius <- as.numeric(dreg_opt("ALT_LOCAL_RADIUS"))[1L]
   if (!is.null(center_shift) && is.finite(local_radius) && local_radius > 0) {
     outside <- abs(outer(as.numeric(center_shift), grid, "-")) > local_radius + 1e-12
     loss[outside] <- Inf
@@ -586,7 +604,7 @@ constrained_grid_update <- function(loss, grid, anchor, center_shift = NULL) {
 
 # ----------------------------- RKHS template --------------------------------
 
-#' @keywords internal
+#' @noRd
 prepare_registration_data <- function(visits_df, biomarker_kernel = NULL,
                                       input_spec = NULL) {
   required <- c("id", "visit", "A_obs_il")
@@ -623,7 +641,7 @@ prepare_registration_data <- function(visits_df, biomarker_kernel = NULL,
   )
 }
 
-#' @keywords internal
+#' @noRd
 build_position_template <- function(visits_df, subjects, shift, ids,
                                     registration_data = NULL) {
   if (is.null(registration_data)) registration_data <- prepare_registration_data(visits_df)
@@ -631,10 +649,16 @@ build_position_template <- function(visits_df, subjects, shift, ids,
   if (anyNA(id_index)) stop("Training visits contain an id absent from ids.", call. = FALSE)
   calibrated_age <- visits_df$A_obs_il - shift[id_index]
   number_positions <- length(registration_data$positions)
-  lambda <- as.numeric(silk_opt("TEMPLATE_RIDGE_LAMBDA"))[1L]
+  lambda <- as.numeric(dreg_opt("TEMPLATE_RIDGE_LAMBDA"))[1L]
   if (!is.finite(lambda) || lambda <= 0) {
     stop("TEMPLATE_RIDGE_LAMBDA must be positive and finite.", call. = FALSE)
   }
+  # Subject weighting q_i = 1/K_i makes the template step minimize the same
+  # objective as registration_total_objective(): (1/n) sum_i (1/K_i) sum_l loss
+  # + lambda * sum_l ||mu_l||^2. "visit" restores equal visit weights with
+  # ridge n * L * lambda (identical when every subject has every position).
+  subject_weighting <- !identical(dreg_opt("TEMPLATE_WEIGHTS"), "visit")
+  visits_per_id <- tabulate(id_index, nbins = length(ids))
   templates <- list()
   clock_sse <- 0
   clock_sst <- 0
@@ -647,13 +671,19 @@ build_position_template <- function(visits_df, subjects, shift, ids,
     psi <- apply_input_kernel_builder(
       calibrated_age[index], position_visits, registration_data$input_builder
     )
-    rho <- length(ids) * number_positions * lambda
-    ridge_system <- crossprod(psi) + rho * diag(ncol(psi))
+    if (subject_weighting) {
+      rho <- length(ids) * lambda
+      qv <- 1 / visits_per_id[id_index[index]]
+    } else {
+      rho <- length(ids) * number_positions * lambda
+      qv <- rep(1, length(index))
+    }
+    ridge_system <- crossprod(psi, qv * psi) + rho * diag(ncol(psi))
     factor <- safe_chol(ridge_system)
 
-    # A = Psi(Psi'Psi + rho I)^(-1). For K_X = Psi Psi',
-    # (K_X + rho I)^(-1) k_X(x) = A psi(x) exactly.
-    coefficient <- chol_solve(factor$R, t(psi))
+    # A = Q Psi (Psi' Q Psi + rho I)^(-1). For K_X = Psi Psi',
+    # (Q K_X + rho I)^(-1) Q k_X(x) = A psi(x) exactly.
+    coefficient <- chol_solve(factor$R, t(qv * psi))
     A <- t(coefficient)
     biomarker_quadratic <- crossprod(A, cached$K_B %*% A)
     biomarker_quadratic <- (biomarker_quadratic + t(biomarker_quadratic)) / 2
@@ -700,7 +730,7 @@ build_position_template <- function(visits_df, subjects, shift, ids,
   )
 }
 
-#' @keywords internal
+#' @noRd
 position_cross_basis <- function(template_position, query_biomarkers, biomarker_builder) {
   same_rows <- nrow(query_biomarkers) == nrow(template_position$B_train) &&
     ncol(query_biomarkers) == ncol(template_position$B_train) &&
@@ -718,7 +748,7 @@ position_cross_basis <- function(template_position, query_biomarkers, biomarker_
   crossprod(template_position$A, cross_kernel)
 }
 
-#' @keywords internal
+#' @noRd
 rkhs_loss_from_summaries <- function(psi, cross_summary, biomarker_quadratic) {
   cross_term <- rowSums(psi * cross_summary)
   template_norm <- rowSums(psi * (psi %*% biomarker_quadratic))
@@ -727,14 +757,14 @@ rkhs_loss_from_summaries <- function(psi, cross_summary, biomarker_quadratic) {
   pmax(1 - 2 * cross_term + template_norm, 0)
 }
 
-#' @keywords internal
+#' @noRd
 position_loss_grid <- function(template_position, visits, query_biomarkers, grid,
                                input_builder, biomarker_builder) {
   number_rows <- nrow(visits)
   number_grid <- length(grid)
   output <- matrix(NA_real_, nrow = number_rows, ncol = number_grid)
   cross_basis <- position_cross_basis(template_position, query_biomarkers, biomarker_builder)
-  query_chunk <- suppressWarnings(as.integer(silk_opt("TEMPLATE_QUERY_CHUNK"))[1L])
+  query_chunk <- suppressWarnings(as.integer(dreg_opt("TEMPLATE_QUERY_CHUNK"))[1L])
   if (!is.finite(query_chunk) || query_chunk < 1L) query_chunk <- 5000L
   grids_per_chunk <- max(1L, floor(query_chunk / max(1L, number_rows)))
 
@@ -752,7 +782,7 @@ position_loss_grid <- function(template_position, visits, query_biomarkers, grid
   output
 }
 
-#' @keywords internal
+#' @noRd
 position_loss_vector <- function(template_position, visits, query_biomarkers, shift,
                                  input_builder, biomarker_builder) {
   cross_basis <- position_cross_basis(template_position, query_biomarkers, biomarker_builder)
@@ -760,7 +790,7 @@ position_loss_vector <- function(template_position, visits, query_biomarkers, sh
   rkhs_loss_from_summaries(psi, t(cross_basis), template_position$M_B)
 }
 
-#' @keywords internal
+#' @noRd
 loss_grid_from_template <- function(template, visits_df, grid) {
   ids <- sort(unique(visits_df$id))
   number_ids <- length(ids)
@@ -785,13 +815,20 @@ loss_grid_from_template <- function(template, visits_df, grid) {
     counts[rows, ] <- counts[rows, , drop = FALSE] + row_counts
   }
 
-  if (any(rowSums(counts) == 0)) {
-    stop("At least one subject has no visit position represented in the template.", call. = FALSE)
+  unseen <- setdiff(unique(visits_df$visit), template$positions)
+  if (length(unseen)) {
+    warning("Visit position(s) ", paste(sort(unseen), collapse = ", "),
+            " were not seen in training and are ignored.", call. = FALSE)
+  }
+  empty <- rowSums(counts) == 0
+  if (any(empty)) {
+    stop("No visit of subject(s) ", paste(utils::head(ids[empty], 10L), collapse = ", "),
+         " falls in a visit position seen in training.", call. = FALSE)
   }
   total_loss / pmax(counts, 1)
 }
 
-#' @keywords internal
+#' @noRd
 registration_total_objective <- function(template, visits_df, shift, grid_dummy = NULL) {
   ids <- sort(unique(visits_df$id))
   if (length(shift) != length(ids)) stop("shift has the wrong length.", call. = FALSE)
@@ -819,18 +856,22 @@ registration_total_objective <- function(template, visits_df, shift, grid_dummy 
   penalty <- template$template_ridge * sum(vapply(
     template$templates, function(value) value$penalty_norm, numeric(1)
   ))
-  data_term + penalty
+  shift_penalty <- suppressWarnings(as.numeric(dreg_opt("SHIFT_RIDGE"))[1L])
+  shift_term <- if (is.finite(shift_penalty) && shift_penalty > 0) {
+    shift_penalty * mean(shift^2)
+  } else 0
+  data_term + penalty + shift_term
 }
 
 # ----------------------------- Alternating fit ------------------------------
 
-#' @keywords internal
+#' @noRd
 fit_registration_train <- function(visits_df, subjects, init_e = NULL, grid,
                                    max_iter = NULL, tol = NULL,
                                    registration_data = NULL,
                                    input_spec = NULL) {
-  if (is.null(max_iter)) max_iter <- silk_opt("N_ALT_ITER_MAX")
-  if (is.null(tol)) tol <- silk_opt("ALT_TOL")
+  if (is.null(max_iter)) max_iter <- dreg_opt("N_ALT_ITER_MAX")
+  if (is.null(tol)) tol <- dreg_opt("ALT_TOL")
   ids <- sort(unique(visits_df$id))
   number_ids <- length(ids)
   if (is.null(init_e)) init_e <- rep(0, number_ids)
@@ -843,9 +884,12 @@ fit_registration_train <- function(visits_df, subjects, init_e = NULL, grid,
   )
   shift <- project_to_anchor(as.numeric(init_e), anchor, min(grid), max(grid))
   objective_trace <- numeric(0)
-  step <- as.numeric(silk_opt("SHIFT_GRID_STEP"))
+  step <- as.numeric(dreg_opt("SHIFT_GRID_STEP"))
+  converged <- FALSE
+  n_iter <- 0L
 
   for (iteration in seq_len(max_iter)) {
+    n_iter <- iteration
     template <- build_position_template(
       visits_df, subjects, shift, ids, registration_data = registration_data
     )
@@ -856,7 +900,10 @@ fit_registration_train <- function(visits_df, subjects, init_e = NULL, grid,
     max_change <- max(abs(new_shift - shift))
     shift <- new_shift
     if (length(objective_trace) >= 2L &&
-        abs(diff(utils::tail(objective_trace, 2L))) < tol && max_change < step) break
+        abs(diff(utils::tail(objective_trace, 2L))) < tol && max_change < step) {
+      converged <- TRUE
+      break
+    }
   }
 
   template <- build_position_template(
@@ -867,6 +914,8 @@ fit_registration_train <- function(visits_df, subjects, init_e = NULL, grid,
     template = template,
     ids = ids,
     obj_trace = objective_trace,
+    converged = converged,
+    n_iter = n_iter,
     grid = grid,
     implementation = paste0(
       "exact characteristic ",
@@ -876,7 +925,7 @@ fit_registration_train <- function(visits_df, subjects, init_e = NULL, grid,
   )
 }
 
-#' @keywords internal
+#' @noRd
 kernel_neighbour_prediction <- function(kernel, response, exclude_self = FALSE) {
   kernel <- as.matrix(kernel)
   response <- as.numeric(response)
@@ -897,10 +946,10 @@ kernel_neighbour_prediction <- function(kernel, response, exclude_self = FALSE) 
   }, numeric(1))
 }
 
-#' @keywords internal
+#' @noRd
 clock_covariate_matrix <- function(visits_df, requested = NULL) {
   if (is.null(requested)) {
-    requested <- as.character(silk_opt("CLOCK_RESIDUALIZE_COVARIATES"))
+    requested <- as.character(dreg_opt("CLOCK_RESIDUALIZE_COVARIATES"))
   }
   requested <- unique(requested[nzchar(requested)])
   columns <- list(`(Intercept)` = rep(1, nrow(visits_df)))
@@ -922,19 +971,19 @@ clock_covariate_matrix <- function(visits_df, requested = NULL) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 fit_clock_residualizer <- function(visits_df, biomarker_columns,
                                    clock_covariates = NULL) {
   design <- clock_covariate_matrix(visits_df, clock_covariates)
   response <- as.matrix(visits_df[, biomarker_columns, drop = FALSE])
   storage.mode(response) <- "double"
-  ridge <- suppressWarnings(as.numeric(silk_opt("CLOCK_RESIDUAL_RIDGE"))[1L])
+  ridge <- suppressWarnings(as.numeric(dreg_opt("CLOCK_RESIDUAL_RIDGE"))[1L])
   if (!is.finite(ridge) || ridge < 0) ridge <- 1e-6
   penalty <- diag(ncol(design$matrix))
   penalty[1L, 1L] <- 0
   factor <- safe_chol(
     crossprod(design$matrix) + ridge * penalty,
-    base_jitter = silk_opt("TEMPLATE_NUMERICAL_JITTER")
+    base_jitter = dreg_opt("TEMPLATE_NUMERICAL_JITTER")
   )
   coefficient <- chol_solve(factor$R, crossprod(design$matrix, response))
   list(
@@ -945,7 +994,7 @@ fit_clock_residualizer <- function(visits_df, biomarker_columns,
   )
 }
 
-#' @keywords internal
+#' @noRd
 apply_clock_residualizer <- function(visits_df, residualizer) {
   design <- clock_covariate_matrix(visits_df, residualizer$covariates)$matrix
   response <- as.matrix(
@@ -955,7 +1004,7 @@ apply_clock_residualizer <- function(visits_df, residualizer) {
   response - design %*% residualizer$coefficient
 }
 
-#' @keywords internal
+#' @noRd
 clock_path_matrix <- function(visits_df, builder) {
   ids <- sort(unique(visits_df$id))
   number_biomarkers <- length(builder$biomarker_columns)
@@ -982,7 +1031,7 @@ clock_path_matrix <- function(visits_df, builder) {
   }
 
   missing_weight <- suppressWarnings(
-    as.numeric(silk_opt("CLOCK_PATH_MISSING_WEIGHT"))[1L]
+    as.numeric(dreg_opt("CLOCK_PATH_MISSING_WEIGHT"))[1L]
   )
   if (!is.finite(missing_weight) || missing_weight < 0) missing_weight <- 0.5
   features <- if (missing_weight > 0) {
@@ -993,21 +1042,21 @@ clock_path_matrix <- function(visits_df, builder) {
   list(ids = ids, features = features)
 }
 
-#' @keywords internal
+#' @noRd
 clock_neighbour_candidates <- function(number_subjects, exclude_self = TRUE) {
   available <- number_subjects - as.integer(isTRUE(exclude_self))
   if (available < 1L) return(1L)
   fractions <- suppressWarnings(
-    as.numeric(silk_opt("CLOCK_NEIGHBOR_FRACTIONS"))
+    as.numeric(dreg_opt("CLOCK_NEIGHBOR_FRACTIONS"))
   )
   fractions <- fractions[is.finite(fractions) & fractions > 0 & fractions <= 1]
   if (!length(fractions)) fractions <- c(0.05, 0.10, 0.20, 0.40, 0.80)
-  minimum <- suppressWarnings(as.integer(silk_opt("CLOCK_MIN_NEIGHBORS"))[1L])
+  minimum <- suppressWarnings(as.integer(dreg_opt("CLOCK_MIN_NEIGHBORS"))[1L])
   if (!is.finite(minimum) || minimum < 1L) minimum <- 8L
   unique(pmin(available, pmax(minimum, round(fractions * number_subjects))))
 }
 
-#' @keywords internal
+#' @noRd
 kernel_neighbour_prediction_fixed <- function(kernel, response, n_neighbors,
                                                exclude_self = FALSE) {
   kernel <- as.matrix(kernel)
@@ -1028,7 +1077,7 @@ kernel_neighbour_prediction_fixed <- function(kernel, response, n_neighbors,
   }, numeric(1))
 }
 
-#' @keywords internal
+#' @noRd
 select_clock_neighbour_count <- function(kernel, response) {
   candidates <- clock_neighbour_candidates(ncol(kernel), exclude_self = TRUE)
   error <- vapply(candidates, function(number) {
@@ -1037,7 +1086,7 @@ select_clock_neighbour_count <- function(kernel, response) {
     )
     sum((as.numeric(response) - prediction)^2)
   }, numeric(1))
-  tolerance <- suppressWarnings(as.numeric(silk_opt("CLOCK_CV_TOLERANCE"))[1L])
+  tolerance <- suppressWarnings(as.numeric(dreg_opt("CLOCK_CV_TOLERANCE"))[1L])
   if (!is.finite(tolerance) || tolerance < 0) tolerance <- 0.005
   eligible <- candidates[error <= min(error) * (1 + tolerance)]
   # The recorded landmark is a noisy response when the origin error is large.
@@ -1049,7 +1098,7 @@ select_clock_neighbour_count <- function(kernel, response) {
   as.integer(min(eligible))
 }
 
-#' @keywords internal
+#' @noRd
 fit_clock_path_model <- function(visits_df, subjects, biomarker_kernel = NULL,
                                  input_spec = NULL) {
   biomarker_columns <- if (is.null(input_spec) || is.null(input_spec$biomarker_cols)) {
@@ -1092,7 +1141,7 @@ fit_clock_path_model <- function(visits_df, subjects, biomarker_kernel = NULL,
   ))
 }
 
-#' @keywords internal
+#' @noRd
 predict_clock_path_stage <- function(model, visits_df) {
   path <- clock_path_matrix(visits_df, model)
   kernel <- evaluate_biomarker_kernel(
@@ -1105,7 +1154,7 @@ predict_clock_path_stage <- function(model, visits_df) {
   stats::setNames(prediction, path$ids)
 }
 
-#' @keywords internal
+#' @noRd
 biomarker_clock_initial_shift <- function(visits_df, subjects, ids,
                                           registration_data, grid,
                                           input_spec = NULL) {
@@ -1134,7 +1183,7 @@ biomarker_clock_initial_shift <- function(visits_df, subjects, ids,
   shift
 }
 
-#' @keywords internal
+#' @noRd
 fit_registration_multistart <- function(visits_df, subjects, grid, seed = NULL,
                                         biomarker_kernel = NULL,
                                         input_spec = NULL) {
@@ -1152,9 +1201,9 @@ fit_registration_multistart <- function(visits_df, subjects, grid, seed = NULL,
   registration_data$clock_model <- fit_clock_path_model(
     visits_df, subjects, biomarker_kernel, input_spec = input_spec
   )
-  number_starts <- suppressWarnings(as.integer(silk_opt("N_STARTS"))[1L])
+  number_starts <- suppressWarnings(as.integer(dreg_opt("N_STARTS"))[1L])
   if (!is.finite(number_starts) || number_starts < 1L) number_starts <- 1L
-  random_start_sd <- as.numeric(silk_opt("RANDOM_START_SD"))[1L]
+  random_start_sd <- as.numeric(dreg_opt("RANDOM_START_SD"))[1L]
 
   starts <- list(
     biology_clock = biomarker_clock_initial_shift(
@@ -1199,7 +1248,7 @@ fit_registration_multistart <- function(visits_df, subjects, grid, seed = NULL,
       best_start <- name
     }
   }
-  if (is.null(best)) stop("Every SILK registration start failed.", call. = FALSE)
+  if (is.null(best)) stop("Every DReg registration start failed.", call. = FALSE)
 
   finite_objectives <- start_objectives[is.finite(start_objectives)]
   sorted <- sort(finite_objectives)
@@ -1225,14 +1274,14 @@ fit_registration_multistart <- function(visits_df, subjects, grid, seed = NULL,
   best
 }
 
-#' @keywords internal
+#' @noRd
 refine_profile_min <- function(loss_row, grid) {
-  step <- as.numeric(silk_opt("SHIFT_GRID_STEP"))
-  temperature <- as.numeric(silk_opt("PROFILE_TEMPERATURE"))
-  radius <- as.numeric(silk_opt("PROFILE_LOCAL_RADIUS"))
+  step <- as.numeric(dreg_opt("SHIFT_GRID_STEP"))
+  temperature <- as.numeric(dreg_opt("PROFILE_TEMPERATURE"))
+  radius <- as.numeric(dreg_opt("PROFILE_LOCAL_RADIUS"))
   minimum <- which.min(loss_row)
   estimate <- grid[minimum]
-  window <- which(abs(grid - estimate) <= max(2 * step, radius))
+  window <- which(abs(grid - estimate) <= max(2 * step, radius) + 1e-8)
   if (length(window) >= 3L && length(unique(grid[window])) >= 3L) {
     fit <- tryCatch(
       stats::lm(loss_row[window] ~ grid[window] + I(grid[window]^2)),
@@ -1251,7 +1300,7 @@ refine_profile_min <- function(loss_row, grid) {
   }
 
   if (is.finite(temperature) && temperature > 0) {
-    local <- which(abs(grid - grid[minimum]) <= radius)
+    local <- which(abs(grid - grid[minimum]) <= radius + 1e-8)
     relative <- loss_row[local] - min(loss_row[local], na.rm = TRUE)
     if (is.finite(max(relative, na.rm = TRUE)) &&
         max(relative, na.rm = TRUE) > 2 * temperature) {
@@ -1264,7 +1313,7 @@ refine_profile_min <- function(loss_row, grid) {
   pmin(pmax(estimate, min(grid)), max(grid))
 }
 
-#' @keywords internal
+#' @noRd
 template_clock_initial_shift <- function(template, visits_df) {
   ids <- sort(unique(visits_df$id))
   if (clock_gate_disables(template$longitudinal_signal)) {
@@ -1310,7 +1359,7 @@ template_clock_initial_shift <- function(template, visits_df) {
   stats::setNames(shift, ids)
 }
 
-#' @keywords internal
+#' @noRd
 predict_registration_shift <- function(template, visits_df, grid) {
   ids <- sort(unique(visits_df$id))
   loss <- loss_grid_from_template(template, visits_df, grid)
@@ -1320,7 +1369,7 @@ predict_registration_shift <- function(template, visits_df, grid) {
   clock_center <- pmin(pmax(
     as.numeric(clock_shift[match(ids, names(clock_shift))]), min(grid)
   ), max(grid))
-  search_radius <- as.numeric(silk_opt("PROFILE_SEARCH_RADIUS"))[1L]
+  search_radius <- as.numeric(dreg_opt("PROFILE_SEARCH_RADIUS"))[1L]
   if (is.finite(search_radius) && search_radius > 0) {
     if (length(ids) > 1L && length(unique(round(clock_center, 8))) == 1L) {
       warning("PROFILE_SEARCH_RADIUS = ", search_radius, " around a preliminary shift that is ",
@@ -1346,12 +1395,12 @@ predict_registration_shift <- function(template, visits_df, grid) {
     min_loss = loss[cbind(seq_along(ids), best)],
     at_boundary = best %in% c(1L, length(grid)),
     gap_q1 = vapply(seq_along(ids), function(index) {
-      far <- abs(grid - grid[best[index]]) >= 1
+      far <- abs(grid - grid[best[index]]) >= 1 - 1e-8
       if (!any(far)) return(NA_real_)
       min(loss[index, far]) - loss[index, best[index]]
     }, numeric(1)),
     gap_q2 = vapply(seq_along(ids), function(index) {
-      far <- abs(grid - grid[best[index]]) >= 2
+      far <- abs(grid - grid[best[index]]) >= 2 - 1e-8
       if (!any(far)) return(NA_real_)
       min(loss[index, far]) - loss[index, best[index]]
     }, numeric(1)),
@@ -1359,14 +1408,14 @@ predict_registration_shift <- function(template, visits_df, grid) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 crossfit_registration <- function(train_visits, train_subjects, grid, seed = NULL,
                                   biomarker_kernel = NULL, input_spec = NULL) {
   if (!is.null(seed)) set.seed(seed)
   ids <- sort(unique(train_visits$id))
   number_ids <- length(ids)
   if (number_ids < 2L) stop("Cross-fitted registration needs at least two subjects.", call. = FALSE)
-  requested_folds <- suppressWarnings(as.integer(silk_opt("N_FOLDS"))[1L])
+  requested_folds <- suppressWarnings(as.integer(dreg_opt("N_FOLDS"))[1L])
   if (!is.finite(requested_folds) || requested_folds < 2L) requested_folds <- 2L
   number_folds <- min(requested_folds, number_ids)
   biomarker_kernel <- normalize_biomarker_kernel(biomarker_kernel)
@@ -1377,7 +1426,7 @@ crossfit_registration <- function(train_visits, train_subjects, grid, seed = NUL
     stringsAsFactors = FALSE
   )
 
-  fold_results <- silk_parallel_lapply(seq_len(number_folds), function(fold_index) {
+  fold_results <- dreg_parallel_lapply(seq_len(number_folds), function(fold_index) {
     fit_ids <- ids[fold != fold_index]
     hold_ids <- ids[fold == fold_index]
     fit_visits <- train_visits[train_visits$id %in% fit_ids, , drop = FALSE]
@@ -1444,6 +1493,6 @@ crossfit_registration <- function(train_visits, train_subjects, grid, seed = NUL
       multistart = final_fit$multistart,
       fold_multistart = fold_multistart
     ),
-    class = "silk_registration"
+    class = "dreg_registration"
   )
 }

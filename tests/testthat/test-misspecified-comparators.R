@@ -1,4 +1,8 @@
-comparison_env <- new.env(parent = asNamespace("SILK"))
+# The comparator code lives in example/sim codes, which is not part of the
+# built package; these tests run only from a source checkout.
+comparator_dir <- testthat::test_path("..", "..", "example", "sim codes", "R")
+testthat::skip_if_not(dir.exists(comparator_dir), "simulation comparator code not available")
+comparison_env <- new.env(parent = asNamespace("DReg"))
 suppressWarnings(
   sys.source(
     testthat::test_path("..", "..", "example", "sim codes", "R", "methods_common.R"),
@@ -54,7 +58,7 @@ testthat::test_that("misspecified marker differences remove subject-level offset
 testthat::test_that("comparator labels are owned by the simulation layer", {
   testthat::expect_false(any(grepl(
     "MMLM|JM|RSF|DeepSurv|Oracle|Recorded",
-    silk_default_options()$METHODS
+    dreg_default_options()$METHODS
   )))
 })
 

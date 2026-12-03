@@ -3,10 +3,10 @@
 # Data generating mechanism (from dgm.R)
 # =============================================================================
 
-#' @keywords internal
+#' @noRd
 logistic <- function(x) 1 / (1 + exp(-x))
 
-#' @keywords internal
+#' @noRd
 r_common_shift <- function(n, sigma_eps, eps_mean = 0, eps_type = "normal") {
   if (sigma_eps <= 0) return(rep(eps_mean, n))
   if (eps_type == "normal") {
@@ -22,9 +22,9 @@ r_common_shift <- function(n, sigma_eps, eps_mean = 0, eps_type = "normal") {
     # The current values give a rescaled core SD of 3.10 and tail SD of 9.30 at
     # sigma_eps = 5, i.e. a genuine common shift for every subject with a
     # threefold-worse contaminating component.
-    tail_prob <- as.numeric(silk_opt("MIX_TAIL_PROB"))[1L]
-    core_sd <- as.numeric(silk_opt("MIX_CORE_SD"))[1L]
-    tail_sd <- as.numeric(silk_opt("MIX_TAIL_SD"))[1L]
+    tail_prob <- as.numeric(dreg_opt("MIX_TAIL_PROB"))[1L]
+    core_sd <- as.numeric(dreg_opt("MIX_CORE_SD"))[1L]
+    tail_sd <- as.numeric(dreg_opt("MIX_TAIL_SD"))[1L]
     is_tail <- stats::rbinom(n, size = 1L, prob = tail_prob)
     z <- stats::rnorm(n, sd = ifelse(is_tail == 1L, tail_sd, core_sd))
     mix_sd <- sqrt((1 - tail_prob) * core_sd^2 + tail_prob * tail_sd^2)
@@ -41,7 +41,7 @@ r_common_shift <- function(n, sigma_eps, eps_mean = 0, eps_type = "normal") {
     # at sigma_eps = 5, P(|eps| > 15) rises from 0.3% under the normal to 5.2%.
     # Note that sigma_eps is then a normal-equivalent scale, not the marginal
     # SD, which is not finite in a useful sense for a t with df = 2.5.
-    df <- as.numeric(silk_opt("HEAVY_TAIL_DF"))[1L]
+    df <- as.numeric(dreg_opt("HEAVY_TAIL_DF"))[1L]
     scale_iqr <- sigma_eps / (stats::qt(0.75, df) / stats::qnorm(0.75))
     eps_mean + stats::rt(n, df = df) * scale_iqr
   } else if (eps_type == "asymmetric") {
@@ -52,50 +52,50 @@ r_common_shift <- function(n, sigma_eps, eps_mean = 0, eps_type = "normal") {
   }
 }
 
-#' @keywords internal
+#' @noRd
 attained_age_cumulative_hazard <- function(age, growth = NULL) {
-  if (is.null(growth)) growth <- silk_opt("SURV_AGE_GROWTH")
-  rate <- as.numeric(silk_opt("SURV_AGE_BASE_RATE"))[1L]
+  if (is.null(growth)) growth <- dreg_opt("SURV_AGE_GROWTH")
+  rate <- as.numeric(dreg_opt("SURV_AGE_BASE_RATE"))[1L]
   growth <- as.numeric(growth)[1L]
-  center <- as.numeric(silk_opt("A_STAR_CENTER"))[1L]
+  center <- as.numeric(dreg_opt("A_STAR_CENTER"))[1L]
   if (!is.finite(rate) || rate <= 0 || !is.finite(growth) || growth <= 0) {
     stop("Attained-age Gompertz rate and growth must be positive.", call. = FALSE)
   }
   rate / growth * exp(growth * (as.numeric(age) - center))
 }
 
-#' @keywords internal
+#' @noRd
 true_survival_curve <- function(u, start_age, eta_risk, growth = NULL) {
   cumulative_increment <- attained_age_cumulative_hazard(start_age + u, growth) -
     attained_age_cumulative_hazard(start_age, growth)
   exp(-pmax(cumulative_increment, 0) * exp(eta_risk))
 }
 
-#' @keywords internal
+#' @noRd
 r_attained_age_ph <- function(start_age, eta_risk, growth = NULL) {
   target <- stats::rexp(length(eta_risk)) * exp(-eta_risk)
   start_hazard <- attained_age_cumulative_hazard(start_age, growth)
-  growth <- if (is.null(growth)) silk_opt("SURV_AGE_GROWTH") else growth
-  rate <- silk_opt("SURV_AGE_BASE_RATE")
-  center <- silk_opt("A_STAR_CENTER")
+  growth <- if (is.null(growth)) dreg_opt("SURV_AGE_GROWTH") else growth
+  rate <- dreg_opt("SURV_AGE_BASE_RATE")
+  center <- dreg_opt("A_STAR_CENTER")
   stop_age <- center + log((start_hazard + target) * growth / rate) / growth
   pmax(stop_age - start_age, 0)
 }
 
-#' @keywords internal
+#' @noRd
 sc_val <- function(sc, nm, default) {
   z <- sc[[nm]][1]
   if (length(z) == 0L || is.na(z)) default else z
 }
 
-#' @keywords internal
+#' @noRd
 biomarker_covariate_matrix <- function(X1, X2, X3, X4, p) {
-  beta_x1 <- as.numeric(silk_opt("BIO_BETA_X1"))[1L]
-  beta_x2 <- as.numeric(silk_opt("BIO_BETA_X2"))[1L]
-  beta_x3 <- as.numeric(silk_opt("BIO_BETA_X3"))[1L]
-  beta_x4 <- as.numeric(silk_opt("BIO_BETA_X4"))[1L]
-  beta_x3_sq <- as.numeric(silk_opt("BIO_BETA_X3_SQ"))[1L]
-  nonlinear_marker <- as.integer(silk_opt("BIO_NONLINEAR_MARKER"))[1L]
+  beta_x1 <- as.numeric(dreg_opt("BIO_BETA_X1"))[1L]
+  beta_x2 <- as.numeric(dreg_opt("BIO_BETA_X2"))[1L]
+  beta_x3 <- as.numeric(dreg_opt("BIO_BETA_X3"))[1L]
+  beta_x4 <- as.numeric(dreg_opt("BIO_BETA_X4"))[1L]
+  beta_x3_sq <- as.numeric(dreg_opt("BIO_BETA_X3_SQ"))[1L]
+  nonlinear_marker <- as.integer(dreg_opt("BIO_NONLINEAR_MARKER"))[1L]
 
   linear_effect <- beta_x1 * X1 + beta_x2 * X2 + beta_x3 * X3 + beta_x4 * X4
   out <- matrix(linear_effect, nrow = length(X1), ncol = p)
@@ -108,11 +108,11 @@ biomarker_covariate_matrix <- function(X1, X2, X3, X4, p) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 marker_mean_matrix <- function(age, X1, X2, X3, X4, U, p, sc) {
-  A_STAR_CENTER <- silk_opt("A_STAR_CENTER")
-  DEFAULT_SIGNAL_AMP <- silk_opt("DEFAULT_SIGNAL_AMP")
-  DEFAULT_U_BIO_COEF <- silk_opt("DEFAULT_U_BIO_COEF")
+  A_STAR_CENTER <- dreg_opt("A_STAR_CENTER")
+  DEFAULT_SIGNAL_AMP <- dreg_opt("DEFAULT_SIGNAL_AMP")
+  DEFAULT_U_BIO_COEF <- dreg_opt("DEFAULT_U_BIO_COEF")
 
   n <- length(age)
   z <- (age - A_STAR_CENTER) / 2.5
@@ -137,15 +137,15 @@ marker_mean_matrix <- function(age, X1, X2, X3, X4, U, p, sc) {
   M
 }
 
-#' @keywords internal
+#' @noRd
 r_biomarkers <- function(age, X1, X2, X3, X4, U, sc, p) {
-  A_STAR_CENTER <- silk_opt("A_STAR_CENTER")
-  A_STAR_SD <- silk_opt("A_STAR_SD")
-  DIST_SD_BASE <- silk_opt("DIST_SD_BASE")
-  DIST_SD_SLOPE <- silk_opt("DIST_SD_SLOPE")
-  SIGMA_BIO_MEAN <- silk_opt("SIGMA_BIO_MEAN")
-  SIGMA_BIO_WEAK <- silk_opt("SIGMA_BIO_WEAK")
-  DEFAULT_U_BIO_COEF <- silk_opt("DEFAULT_U_BIO_COEF")
+  A_STAR_CENTER <- dreg_opt("A_STAR_CENTER")
+  A_STAR_SD <- dreg_opt("A_STAR_SD")
+  DIST_SD_BASE <- dreg_opt("DIST_SD_BASE")
+  DIST_SD_SLOPE <- dreg_opt("DIST_SD_SLOPE")
+  SIGMA_BIO_MEAN <- dreg_opt("SIGMA_BIO_MEAN")
+  SIGMA_BIO_WEAK <- dreg_opt("SIGMA_BIO_WEAK")
+  DEFAULT_U_BIO_COEF <- dreg_opt("DEFAULT_U_BIO_COEF")
 
   n <- length(age)
   signal <- sc$biomarker_signal[1]
@@ -193,7 +193,7 @@ r_biomarkers <- function(age, X1, X2, X3, X4, U, sc, p) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 make_visits <- function(subjects, lags, sc) {
   n <- nrow(subjects)
   rows <- vector("list", n)
@@ -258,7 +258,7 @@ make_visits <- function(subjects, lags, sc) {
 #' Generate a simulated dataset
 #'
 #' Generates training or test data under a specified error scenario and visit
-#' schedule for the SILK simulation framework.
+#' schedule for the DReg simulation framework.
 #'
 #' @param n Integer. Number of subjects.
 #' @param scenario_name Character string. Name of the error scenario.
@@ -274,28 +274,28 @@ make_visits <- function(subjects, lags, sc) {
 #'   }
 #' @export
 #' @examples
-#' dat <- generate_dataset_fixed(100, "mean_moderate", seed = 42)
+#' dat <- dreg_simulate(100, "mean_moderate", seed = 42)
 #' head(dat$subjects)
 #' head(dat$visits)
-generate_dataset_fixed <- function(n, scenario_name, schedule_name = NULL, seed = NULL) {
+dreg_simulate <- function(n, scenario_name, schedule_name = NULL, seed = NULL) {
   if (!is.null(seed)) set.seed(seed)
   sc <- get_scenario(scenario_name)
   if (is.null(schedule_name) || is.na(schedule_name) || !nzchar(schedule_name)) schedule_name <- scenario_schedule(scenario_name)
-  VISIT_SCHEDULES <- silk_opt("VISIT_SCHEDULES")
+  VISIT_SCHEDULES <- dreg_opt("VISIT_SCHEDULES")
   lags <- VISIT_SCHEDULES[[schedule_name]]
   if (is.null(lags)) stop("Unknown schedule: ", schedule_name, call. = FALSE)
 
-  LATENT_AGE_MIN <- silk_opt("LATENT_AGE_MIN")
-  LATENT_AGE_MAX <- silk_opt("LATENT_AGE_MAX")
-  A_STAR_CENTER <- silk_opt("A_STAR_CENTER")
-  A_STAR_SD <- silk_opt("A_STAR_SD")
-  SURV_BETA_X1 <- silk_opt("SURV_BETA_X1")
-  SURV_BETA_X2 <- silk_opt("SURV_BETA_X2")
-  SURV_BETA_X3 <- silk_opt("SURV_BETA_X3")
-  SURV_BETA_X4 <- silk_opt("SURV_BETA_X4")
-  SURV_BETA_X3_SQ <- silk_opt("SURV_BETA_X3_SQ")
-  SURV_BETA_U <- silk_opt("SURV_BETA_U")
-  CENS_RATE <- silk_opt("CENS_RATE")
+  LATENT_AGE_MIN <- dreg_opt("LATENT_AGE_MIN")
+  LATENT_AGE_MAX <- dreg_opt("LATENT_AGE_MAX")
+  A_STAR_CENTER <- dreg_opt("A_STAR_CENTER")
+  A_STAR_SD <- dreg_opt("A_STAR_SD")
+  SURV_BETA_X1 <- dreg_opt("SURV_BETA_X1")
+  SURV_BETA_X2 <- dreg_opt("SURV_BETA_X2")
+  SURV_BETA_X3 <- dreg_opt("SURV_BETA_X3")
+  SURV_BETA_X4 <- dreg_opt("SURV_BETA_X4")
+  SURV_BETA_X3_SQ <- dreg_opt("SURV_BETA_X3_SQ")
+  SURV_BETA_U <- dreg_opt("SURV_BETA_U")
+  CENS_RATE <- dreg_opt("CENS_RATE")
 
   X1 <- stats::rnorm(n)
   X2 <- stats::rbinom(n, 1, 0.45)
@@ -307,7 +307,7 @@ generate_dataset_fixed <- function(n, scenario_name, schedule_name = NULL, seed 
   A_obs <- A_star + eps
 
   beta_U <- sc_val(sc, "risk_beta_U", SURV_BETA_U)
-  risk_age_growth <- sc_val(sc, "risk_age_growth", silk_opt("SURV_AGE_GROWTH"))
+  risk_age_growth <- sc_val(sc, "risk_age_growth", dreg_opt("SURV_AGE_GROWTH"))
   eta_risk <- SURV_BETA_X1 * X1 + SURV_BETA_X2 * X2 +
     SURV_BETA_X3 * X3 + SURV_BETA_X4 * X4 +
     SURV_BETA_X3_SQ * (X3^2 - 1) + beta_U * U_latent
@@ -361,6 +361,7 @@ generate_dataset_fixed <- function(n, scenario_name, schedule_name = NULL, seed 
 #'
 #' @param df Data frame with biomarker columns.
 #' @return Character vector of biomarker column names.
+#' @keywords internal
 #' @export
 bio_columns <- function(df) {
   cols <- grep("^B[0-9]+$", names(df), value = TRUE)
@@ -378,6 +379,7 @@ bio_columns <- function(df) {
 #' @param max_biomarkers Integer. Maximum number of biomarkers to include as
 #'   current values (default 4).
 #' @return Data frame with one row per subject containing history features.
+#' @keywords internal
 #' @export
 make_history_features <- function(subjects, visits, max_biomarkers = 4L) {
   ids <- subjects$id
@@ -417,7 +419,7 @@ make_history_features <- function(subjects, visits, max_biomarkers = 4L) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 make_true_survival_matrix <- function(subjects, u_grid) {
   stop_age <- outer(subjects$A_star, u_grid, "+")
   start_hazard <- attained_age_cumulative_hazard(

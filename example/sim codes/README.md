@@ -58,26 +58,26 @@ analysis workflow for prepared data. Simulation-only data generation, scenario
 definitions, comparator rosters, and cluster instructions are documented here.
 
 ```r
-library(SILK)
+library(DReg)
 
-train <- generate_dataset_fixed(
+train <- dreg_simulate(
   n = 400, scenario_name = "mean_moderate", schedule_name = "m4", seed = 1
 )
-test <- generate_dataset_fixed(
+test <- dreg_simulate(
   n = 1000, scenario_name = "mean_moderate", schedule_name = "m4", seed = 2
 )
 
 grid <- make_shift_grid("mean_moderate")
-registration <- fit_silk_registration(
+registration <- dreg_register(
   train$subjects, train$visits,
   shift_grid = grid, seed = 1, biomarker_kernel = "gaussian"
 )
-fit <- fit_silk(
+fit <- dreg_fit(
   train$subjects, train$visits,
   registration = registration,
   method = "SILK-Gaussian"
 )
-pred <- predict_silk(
+pred <- predict(
   fit, test$subjects, test$visits,
   horizons = c(1, 2, 3, 4)
 )

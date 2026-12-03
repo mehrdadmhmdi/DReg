@@ -15,3 +15,4 @@ Data frame with mean, SD, SE, and CI for each metric by method.
 \description{
 Summarize prediction metrics across replicates
 }
+\keyword{internal}

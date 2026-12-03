@@ -66,9 +66,9 @@ test_that("a non-evaluable gate statistic leaves the clock enabled", {
 })
 
 test_that("an evaluable statistic below the minimum still disables the clock", {
-  old <- getOption("silk.CLOCK_SIGNAL_MIN")
-  on.exit(options(silk.CLOCK_SIGNAL_MIN = old), add = TRUE)
-  silk_options(CLOCK_SIGNAL_MIN = 0.10)
+  old <- getOption("dreg.CLOCK_SIGNAL_MIN")
+  on.exit(options(dreg.CLOCK_SIGNAL_MIN = old), add = TRUE)
+  dreg_options(CLOCK_SIGNAL_MIN = 0.10)
 
   expect_true(clock_gate_disables(0))
   expect_true(clock_gate_disables(0.05))
@@ -80,9 +80,9 @@ test_that("the held-out template path also respects the non-evaluable gate", {
   # template_clock_initial_shift() returns all-zero shifts when the gate fires.
   # With a non-evaluable statistic it must NOT short-circuit, so the returned
   # shifts are not identically zero for a design with real stage signal.
-  skip_if_not(exists("generate_dataset_fixed"))
-  dat <- generate_dataset_fixed(80, "mean_severe", schedule_name = "m2", seed = 3)
-  reg <- fit_silk_registration(dat$subjects, dat$visits, seed = 3)
+  skip_if_not(exists("dreg_simulate"))
+  dat <- dreg_simulate(80, "mean_severe", schedule_name = "m2", seed = 3)
+  reg <- dreg_register(dat$subjects, dat$visits, seed = 3)
 
   expect_true(is.na(reg$final_template$longitudinal_signal))
   shift <- template_clock_initial_shift(reg$final_template, dat$visits)
@@ -90,13 +90,13 @@ test_that("the held-out template path also respects the non-evaluable gate", {
 })
 
 test_that("multistart records an objective for every start", {
-  skip_if_not(exists("generate_dataset_fixed"))
-  old <- getOption("silk.N_STARTS")
-  on.exit(options(silk.N_STARTS = old), add = TRUE)
-  silk_options(N_STARTS = 3L)
+  skip_if_not(exists("dreg_simulate"))
+  old <- getOption("dreg.N_STARTS")
+  on.exit(options(dreg.N_STARTS = old), add = TRUE)
+  dreg_options(N_STARTS = 3L)
 
-  dat <- generate_dataset_fixed(80, "mean_moderate", seed = 4)
-  reg <- fit_silk_registration(dat$subjects, dat$visits, seed = 4)
+  dat <- dreg_simulate(80, "mean_moderate", seed = 4)
+  reg <- dreg_register(dat$subjects, dat$visits, seed = 4)
   ms <- reg$multistart
 
   expect_equal(ms$n_starts, 3L)

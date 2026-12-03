@@ -2,7 +2,7 @@
 % Please edit documentation in R/evaluation.R
 \name{validate_prediction_frame}
 \alias{validate_prediction_frame}
-\title{Validate a SILK prediction frame}
+\title{Validate a prediction frame}
 \usage{
 validate_prediction_frame(pred)
 }
@@ -13,5 +13,6 @@ validate_prediction_frame(pred)
 The validated prediction frame in canonical column order.
 }
 \description{
-Validate a SILK prediction frame
+Validate a prediction frame
 }
+\keyword{internal}

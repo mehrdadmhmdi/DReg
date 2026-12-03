@@ -2,7 +2,7 @@
 % Please edit documentation in R/evaluation.R
 \name{prediction_paired_differences}
 \alias{prediction_paired_differences}
-\title{Compute paired differences between SILK and comparators}
+\title{Compute paired differences between DReg and comparators}
 \usage{
 prediction_paired_differences(replicate_metrics, reference = "SILK-Gaussian")
 }
@@ -15,5 +15,6 @@ prediction_paired_differences(replicate_metrics, reference = "SILK-Gaussian")
 Data frame of paired differences with CIs.
 }
 \description{
-Compute paired differences between SILK and comparators
+Compute paired differences between DReg and comparators
 }
+\keyword{internal}

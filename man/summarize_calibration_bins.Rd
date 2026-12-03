@@ -16,3 +16,4 @@ A data frame of weighted calibration-bin summaries.
 \description{
 Summarize calibration bins across simulation replications
 }
+\keyword{internal}

@@ -57,9 +57,9 @@ predictions$at_risk <- as.logical(predictions$at_risk)
 subjects_raw <- read.csv(file.path(DATA_DIR, "macs_subjects.csv"))
 subjects <- macs_to_silk_subjects(subjects_raw)
 
-METHOD_LABELS <- silk_opt("METHOD_LABELS")
-UIUC_ORANGE   <- silk_opt("UIUC_ORANGE")
-UIUC_BLUE     <- silk_opt("UIUC_BLUE")
+METHOD_LABELS <- dreg_opt("METHOD_LABELS")
+UIUC_ORANGE   <- dreg_opt("UIUC_ORANGE")
+UIUC_BLUE     <- dreg_opt("UIUC_BLUE")
 HORIZONS      <- sort(unique(predictions$horizon))
 
 cat("Loaded", nrow(predictions), "prediction rows\n")
@@ -222,7 +222,7 @@ if (is.null(metrics) || !nrow(metrics)) {
 metrics$method_label <- ifelse(metrics$method %in% names(METHOD_LABELS),
                                METHOD_LABELS[metrics$method], metrics$method)
 display_order <- unname(METHOD_LABELS[
-  intersect(silk_opt("METHOD_ORDER"), names(METHOD_LABELS))
+  intersect(dreg_opt("METHOD_ORDER"), names(METHOD_LABELS))
 ])
 metrics$method_label <- factor(metrics$method_label, levels = display_order)
 
@@ -249,7 +249,7 @@ comparator_table <- metrics[, c(
   "n", "n_events", "n_controls", "n_censored_before_horizon",
   "auc_pooled", "brier_pooled", "cal_intercept", "cal_slope"
 )]
-method_rank <- match(comparator_table$method, silk_opt("METHOD_ORDER"))
+method_rank <- match(comparator_table$method, dreg_opt("METHOD_ORDER"))
 comparator_table <- comparator_table[
   order(comparator_table$landmark_time, comparator_table$horizon, method_rank),
 ]

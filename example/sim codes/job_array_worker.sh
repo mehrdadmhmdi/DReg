@@ -52,10 +52,10 @@ export PYTHONNOUSERSITE=1
 
 export R_LIBS="$SILK_R_LIB${R_LIBS:+:$R_LIBS}"
 Rscript --vanilla -e '
-  library(SILK)
+  library(DReg)
   stopifnot(
-    is.function(fit_silk_registration),
-    identical(silk_default_options()$BIOMARKER_KERNEL, "gaussian"),
+    is.function(dreg_register),
+    identical(dreg_default_options()$BIOMARKER_KERNEL, "gaussian"),
     reticulate::py_module_available("pycox")
   )
 '

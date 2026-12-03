@@ -48,11 +48,12 @@ if (length(missing_packages)) {
 # ── Load SILK package ────────────────────────────────────────────────────────
 # During development, prefer the local checkout that owns this analysis folder.
 # If pkgload is unavailable, fall back to the installed SILK package.
-if (file.exists(file.path(PACKAGE_DIR, "DESCRIPTION")) &&
-    requireNamespace("pkgload", quietly = TRUE)) {
+# Use the installed DReg (parallel registration needs an installed copy). Set
+# MACS_USE_SOURCE=1 to load the package source in this checkout instead.
+if (nzchar(Sys.getenv("MACS_USE_SOURCE")) || !requireNamespace("DReg", quietly = TRUE)) {
   pkgload::load_all(PACKAGE_DIR, quiet = TRUE, export_all = FALSE)
 } else {
-  library(SILK)
+  library(DReg)
 }
 
 # ── Paths ────────────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ dir.create(FIGURES_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # ── SILK options for MACS PDS ────────────────────────────────────────────────
 # SC interval: mean ~1.2 yr, range [0, 14]. Shift grid covers plausible range.
-silk_options(
+dreg_options(
   DEFAULT_SHIFT_GRID_MIN = -4,
   DEFAULT_SHIFT_GRID_MAX =  4,
   SHIFT_GRID_STEP        = 0.2,
@@ -82,8 +83,8 @@ silk_options(
   N_FOLDS                = as.integer(Sys.getenv("MACS_INNER_FOLDS", unset = "5")),
   ANCHOR_MODE            = "rx",
   # Parallel cross-fit folds. "auto" uses all available/allocated cores
-  # (honours SILK_N_CORES, then SLURM_CPUS_PER_TASK, then detectCores()).
-  # Set N_CORES = 1 or SILK_N_CORES=1 to disable. Results are identical to
+  # (honours DREG_N_CORES, then SLURM_CPUS_PER_TASK, then detectCores()).
+  # Set N_CORES = 1 or DREG_N_CORES=1 to disable. Results are identical to
   # serial because each fold is self-seeded.
   N_CORES                = "auto",
   # Prespecified stabilization. This value is not selected on the outer

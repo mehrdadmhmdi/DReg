@@ -15,3 +15,4 @@ Data frame with one row per method/replicate combination.
 \description{
 Compute replicate-level prediction metrics
 }
+\keyword{internal}

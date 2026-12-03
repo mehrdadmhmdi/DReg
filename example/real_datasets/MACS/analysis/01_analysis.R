@@ -50,7 +50,7 @@ visits <- visits[, c(non_biomarker_columns, MACS_PRIMARY_BIOMARKERS), drop = FAL
 # The survival feature map g follows the manuscript's MACS protocol:
 # (stage, X1, X2, current B1, B2, B3), where the stage coordinate is the only
 # place the compared clocks differ.
-MACS_SILK_DATA_SPEC <- silk_data_spec(
+MACS_SILK_DATA_SPEC <- dreg_spec(
   biomarker_cols = MACS_PRIMARY_BIOMARKERS,
   covariate_cols = c("X1", "X2"),
   survival_biomarkers = MACS_PRIMARY_BIOMARKERS,
@@ -62,7 +62,7 @@ MACS_SILK_DATA_SPEC <- silk_data_spec(
 
 # Feature map for the time-only recorded-clock benchmark: the recorded stage
 # (which carries the origin error) plus baseline demographics, no biomarkers.
-MACS_TIMEONLY_DATA_SPEC <- silk_data_spec(
+MACS_TIMEONLY_DATA_SPEC <- dreg_spec(
   biomarker_cols = MACS_PRIMARY_BIOMARKERS,
   covariate_cols = c("X1", "X2"),
   survival_biomarkers = character(0),
@@ -134,13 +134,13 @@ real_prediction_frame <- function(test_subjects, landmark, horizons,
 set.seed(2024)
 K           <- as.integer(Sys.getenv("MACS_OUTER_FOLDS", unset = "5"))
 if (!is.finite(K) || K < 2L) stop("MACS_OUTER_FOLDS must be at least 2.", call. = FALSE)
-HORIZONS    <- silk_opt("PREDICTION_HORIZONS")
-METHOD_LIST <- silk_opt("METHODS")
+HORIZONS    <- dreg_opt("PREDICTION_HORIZONS")
+METHOD_LIST <- dreg_opt("METHODS")
 method_override <- trimws(Sys.getenv("MACS_METHODS", unset = ""))
 if (nzchar(method_override)) {
   METHOD_LIST <- trimws(strsplit(method_override, ",", fixed = TRUE)[[1]])
 }
-unknown_methods <- setdiff(METHOD_LIST, silk_opt("METHOD_ORDER"))
+unknown_methods <- setdiff(METHOD_LIST, dreg_opt("METHOD_ORDER"))
 if (length(unknown_methods)) {
   stop("Unknown MACS_METHODS values: ", paste(unknown_methods, collapse = ", "),
        call. = FALSE)
@@ -176,7 +176,7 @@ master_folds <- make_stratified_folds(subjects, K, seed = 2024L)
 
 # All survival layers are the SILK package's residual-time Cox
 # (fit_residual_cox / predict_residual_cox_risk) on the shared feature map
-# silk_survival_features(); the arms differ only in the stage coordinate and
+# dreg_features(); the arms differ only in the stage coordinate and
 # in whether biomarker features enter (and, for MMLM, how they are smoothed).
 
 macs_single_marker_visits <- function(visits, biomarker) {
@@ -233,7 +233,7 @@ macs_fit_current_value_mixed_model <- function(subjects, visits) {
 }
 
 macs_predict_current_value_mixed_model <- function(model, subjects, visits) {
-  locf <- SILK:::current_marker_value(subjects, visits, "recorded")
+  locf <- DReg:::current_marker_value(subjects, visits, "recorded")
   if (is.null(model$fit) || is.null(model$fixed_effects) ||
       is.null(model$random_cov)) return(locf)
   beta <- model$fixed_effects
@@ -299,7 +299,7 @@ mmlm_blup_matrix <- function(marker_models, subjects, visits) {
 # MMLM shares the recorded stage and baseline covariates with the time-only
 # benchmark but replaces raw current marker values by mixed-model BLUPs.
 mmlm_features <- function(marker_models, subjects, visits, stage) {
-  base <- silk_survival_features(subjects, visits, stage, MACS_TIMEONLY_DATA_SPEC)
+  base <- dreg_features(subjects, visits, stage, MACS_TIMEONLY_DATA_SPEC)
   cbind(base, mmlm_blup_matrix(marker_models, subjects, visits))
 }
 
@@ -322,27 +322,27 @@ fit_macs_method <- function(method, train_s, train_v, fold_seed) {
     "Cox-Recorded" = {
       # Dynamic prediction from the recorded clock only: recorded stage
       # (carrying the origin error) plus baseline demographics, no biomarkers.
-      x <- silk_survival_features(train_s, train_v, train_s$A_obs,
+      x <- dreg_features(train_s, train_v, train_s$A_obs,
                                   MACS_TIMEONLY_DATA_SPEC)
       list(method = method, fit = fit_residual_cox(train_s$U, train_s$delta, x))
     },
     "Cox-Recorded-SameFeature" = {
       # Single-channel ablation: SILK's full feature map with the recorded
       # stage substituted for the calibrated stage.
-      x <- silk_survival_features(train_s, train_v, train_s$A_obs,
+      x <- dreg_features(train_s, train_v, train_s$A_obs,
                                   MACS_SILK_DATA_SPEC)
       list(method = method, fit = fit_residual_cox(train_s$U, train_s$delta, x))
     },
     "MMLM-Recorded" = fit_multimarker_mmlm(train_s, train_v),
     "SILK-Cox" = {
-      registration <- fit_silk_registration(
+      registration <- dreg_register(
         train_s, train_v,
         shift_range = MACS_SHIFT_RANGE,
         seed = fold_seed,
         biomarker_kernel = "gaussian",
         data_spec = MACS_SILK_DATA_SPEC
       )
-      silk_fit <- fit_silk(
+      silk_fit <- dreg_fit(
         train_s, train_v,
         registration = registration,
         method = "SILK-Cox",
@@ -374,7 +374,7 @@ silk_diagnostics <- function(fit, ps, fold_id, method, landmark_set, landmark_ti
 predict_macs_method <- function(method, fit, test_s, test_v, fold_id,
                                 n_train, landmark_set, landmark_time) {
   if (identical(method, "Cox-Recorded")) {
-    x <- silk_survival_features(test_s, test_v, test_s$A_obs,
+    x <- dreg_features(test_s, test_v, test_s$A_obs,
                                 MACS_TIMEONLY_DATA_SPEC)
     risk <- predict_residual_cox_risk(fit$fit, x, HORIZONS)
     return(list(
@@ -385,7 +385,7 @@ predict_macs_method <- function(method, fit, test_s, test_v, fold_id,
     ))
   }
   if (identical(method, "Cox-Recorded-SameFeature")) {
-    x <- silk_survival_features(test_s, test_v, test_s$A_obs,
+    x <- dreg_features(test_s, test_v, test_s$A_obs,
                                 MACS_SILK_DATA_SPEC)
     risk <- predict_residual_cox_risk(fit$fit, x, HORIZONS)
     return(list(
@@ -406,12 +406,12 @@ predict_macs_method <- function(method, fit, test_s, test_v, fold_id,
     ))
   }
   # SILK-Cox: registration diagnostics come from the package's held-out
-  # profile; risks come from predict_silk() on the same final template.
+  # profile; risks come from predict() on the same final template.
   grid <- fit$grid
-  ps <- predict_silk_registration(fit$registration, test_v, grid)
+  ps <- predict(fit$registration, test_v, shift_grid = grid)
   stage <- test_s$A_obs - ps$e_hat[match(test_s$id, ps$id)]
   ps$S_hat <- test_s$A_obs[match(ps$id, test_s$id)] - ps$e_hat
-  frame <- predict_silk(fit$silk_fit, test_s, test_v, horizons = HORIZONS,
+  frame <- predict(fit$silk_fit, test_s, test_v, horizons = HORIZONS,
                         fold_id = fold_id, n_train_setting = n_train)
   risk <- matrix(NA_real_, nrow = nrow(test_s), ncol = length(HORIZONS))
   for (h in seq_along(HORIZONS)) {
@@ -419,7 +419,7 @@ predict_macs_method <- function(method, fit, test_s, test_v, fold_id,
     risk[, h] <- slice$risk_pred[match(test_s$id, slice$subject_id)]
   }
   if (any(!is.finite(risk))) {
-    stop("predict_silk returned missing risks for some subjects.", call. = FALSE)
+    stop("predict returned missing risks for some subjects.", call. = FALSE)
   }
   list(
     predictions = real_prediction_frame(test_s, stage, HORIZONS, risk,
@@ -439,8 +439,8 @@ cat("\n=== ", K, "-fold cross-validation ===\n")
 cat("Methods:", paste(METHOD_LIST, collapse = ", "), "\n")
 cat("Landmarks:", paste(names(landmark_sets), collapse = ", "), "\n")
 cat("Horizons:", paste(HORIZONS, collapse = ", "), "years\n\n")
-cat("SILK biomarker kernel:", silk_opt("BIOMARKER_KERNEL"),
-    "| bandwidth:", silk_opt("BIOMARKER_BANDWIDTH"), "\n")
+cat("SILK biomarker kernel:", dreg_opt("BIOMARKER_KERNEL"),
+    "| bandwidth:", dreg_opt("BIOMARKER_BANDWIDTH"), "\n")
 cat("Primary biomarkers:", paste(MACS_PRIMARY_BIOMARKERS, collapse = ", "),
     "(viral load excluded from the primary analysis)\n\n")
 
@@ -569,9 +569,9 @@ analysis_specification <- data.frame(
     K, 2024, paste(MACS_FIXED_LANDMARKS, collapse = ","),
     paste(HORIZONS, collapse = ","), paste(METHOD_LIST, collapse = ","),
     paste(MACS_PRIMARY_BIOMARKERS, collapse = ","), "excluded",
-    paste(MACS_SHIFT_RANGE, collapse = ","), silk_opt("BIOMARKER_KERNEL"),
-    silk_opt("BIOMARKER_BANDWIDTH"), silk_opt("SHIFT_RIDGE"),
-    silk_opt("PROFILE_SEARCH_RADIUS"),
+    paste(MACS_SHIFT_RANGE, collapse = ","), dreg_opt("BIOMARKER_KERNEL"),
+    dreg_opt("BIOMARKER_BANDWIDTH"), dreg_opt("SHIFT_RIDGE"),
+    dreg_opt("PROFILE_SEARCH_RADIUS"),
     paste0("stage,X1,X2,current_", paste(MACS_PRIMARY_BIOMARKERS, collapse = ",current_"))
   ),
   stringsAsFactors = FALSE

@@ -25,7 +25,7 @@
 #   Rscript pilot_two_visit_resolution.R [n_train] [n_rep] [output_csv]
 # =============================================================================
 
-suppressPackageStartupMessages(library(SILK))
+suppressPackageStartupMessages(library(DReg))
 source(file.path("R", "cfg.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -42,9 +42,9 @@ for (scn in SCENARIOS) {
   for (sch in SCHEDULES) {
     for (rep_id in seq_len(N_REP)) {
       seed <- 20260810L + 1000L * match(scn, SCENARIOS) + 100L * match(sch, SCHEDULES) + rep_id
-      dat <- generate_dataset_fixed(N_TRAIN, scn, schedule_name = sch, seed = seed)
+      dat <- dreg_simulate(N_TRAIN, scn, schedule_name = sch, seed = seed)
       reg <- try(
-        fit_silk_registration(dat$subjects, dat$visits, shift_grid = grid, seed = seed),
+        dreg_register(dat$subjects, dat$visits, shift_grid = grid, seed = seed),
         silent = TRUE
       )
       if (inherits(reg, "try-error")) next

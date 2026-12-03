@@ -3,15 +3,16 @@
 # Package options/defaults converted from cfg.R
 # =============================================================================
 
-#' Default options for the SILK package
+#' Default options for the DReg package
 #'
-#' Returns a named list of all default configuration values used by SILK,
+#' Returns a named list of all default configuration values used by DReg,
 #' including simulation parameters, DGM parameters, visit schedules,
 #' registration tuning constants, labels, and palettes.
 #'
 #' @return A named list of default option values.
+#' @keywords internal
 #' @export
-silk_default_options <- function() {
+dreg_default_options <- function() {
   list(
     # General design
     GLOBAL_SEED = 20260530L,
@@ -123,6 +124,10 @@ silk_default_options <- function() {
     TEMPLATE_INPUT_COVARIATES = c("lag"),
     TEMPLATE_FEATURE_SEED = 271828L,
     TEMPLATE_RIDGE_LAMBDA = 0.001,
+    # "subject": each subject's visits weigh 1/K_i in the template fit, as in
+    # the registration objective. "visit": equal visit weights (pre-0.2 code;
+    # identical whenever every subject has every visit position).
+    TEMPLATE_WEIGHTS = "subject",
     TEMPLATE_NUMERICAL_JITTER = 1e-10,
     TEMPLATE_QUERY_CHUNK = 5000L,
     H_A_BANDWIDTH = 1.00,
@@ -151,7 +156,9 @@ silk_default_options <- function() {
     N_STARTS = 3L,
     RANDOM_START_SD = 0.75,
     N_FOLDS = 5L,
-    ANCHOR_MODE = "rx",
+    # "intercept": shifts average zero (mean-zero origin error). "rx": shifts
+    # are also uncorrelated with anchor_covariates given in dreg_spec().
+    ANCHOR_MODE = "intercept",
     PROFILE_TEMPERATURE = 0.015,
     PROFILE_LOCAL_RADIUS = 0.8,
     # Held-out shift selection. The manuscript's estimator (eq. estimated-score)
@@ -183,9 +190,9 @@ silk_default_options <- function() {
     CLOCK_SIGNAL_MIN = 0.05,
 
     # Parallelism for the cross-fitted registration folds. Default "auto" uses
-    # every available core: it honours SILK_N_CORES, then the cluster
+    # every available core: it honours DREG_N_CORES, then the cluster
     # allocation (SLURM_CPUS_PER_TASK, NSLOTS, PBS_NUM_PPN), then
-    # parallel::detectCores(). Set N_CORES = 1 (or SILK_N_CORES=1) to disable.
+    # parallel::detectCores(). Set N_CORES = 1 (or DREG_N_CORES=1) to disable.
     # Fork (Unix/macOS) and PSOCK (Windows) backends are both supported; each
     # fold is self-seeded, so results are identical to a serial run.
     N_CORES = "auto",
@@ -280,7 +287,7 @@ silk_default_options <- function() {
     METHOD_LABELS = c(
       "SILK-Gaussian" = "DReg-Gaussian",
       "SILK-Laplace" = "DReg-Laplace",
-      "SILK-Matern32" = "DReg-Matérn-3/2"
+      "SILK-Matern32" = "DReg-Mat\u00e9rn-3/2"
     ),
 
     SCHEDULE_LABELS = c(
@@ -337,21 +344,21 @@ silk_default_options <- function() {
   )
 }
 
-#' Get a SILK package option
+#' Get a DReg package option
 #'
-#' Retrieves a single SILK package option by name.
+#' Retrieves a single DReg package option by name.
 #'
 #' @param name Character string. The option name (e.g., "SHIFT_GRID_STEP").
 #' @return The current value of the option.
 #' @export
-silk_opt <- function(name) {
-  getOption(paste0("silk.", name))
+dreg_opt <- function(name) {
+  getOption(paste0("dreg.", name))
 }
 
 #' Detect the number of usable CPU cores
 #'
-#' Resolves how many cores SILK may use, in priority order: the
-#' \code{SILK_N_CORES} environment variable, then common cluster-scheduler
+#' Resolves how many cores DReg may use, in priority order: the
+#' \code{DREG_N_CORES} environment variable, then common cluster-scheduler
 #' allocations (\code{SLURM_CPUS_PER_TASK}, \code{NSLOTS}, \code{PBS_NUM_PPN},
 #' \code{PBS_NP}), then \code{parallel::detectCores()}. Always returns an
 #' integer \eqn{\ge 1}. On a scheduler this respects the requested allocation
@@ -359,8 +366,8 @@ silk_opt <- function(name) {
 #'
 #' @return Integer number of cores.
 #' @export
-silk_detect_cores <- function() {
-  env <- Sys.getenv("SILK_N_CORES", "")
+dreg_detect_cores <- function() {
+  env <- Sys.getenv("DREG_N_CORES", "")
   if (nzchar(env)) {
     n <- suppressWarnings(as.integer(env))
     if (length(n) && is.finite(n) && n >= 1L) return(n)
@@ -379,17 +386,17 @@ silk_detect_cores <- function() {
 
 #' Resolve the configured worker count
 #'
-#' Interprets \code{silk_opt("N_CORES")}: \code{"auto"}/\code{"all"}/\code{NULL}
-#' delegate to \code{\link{silk_detect_cores}}; a numeric value is used as-is
+#' Interprets \code{dreg_opt("N_CORES")}: \code{"auto"}/\code{"all"}/\code{NULL}
+#' delegate to \code{\link{dreg_detect_cores}}; a numeric value is used as-is
 #' (floored at 1).
 #'
 #' @return Integer number of workers.
 #' @keywords internal
-silk_resolve_cores <- function() {
-  v <- silk_opt("N_CORES")
-  if (is.null(v) || length(v) == 0L) return(silk_detect_cores())
+dreg_resolve_cores <- function() {
+  v <- dreg_opt("N_CORES")
+  if (is.null(v) || length(v) == 0L) return(dreg_detect_cores())
   if (is.character(v)) {
-    if (tolower(v[1]) %in% c("auto", "all", "")) return(silk_detect_cores())
+    if (tolower(v[1]) %in% c("auto", "all", "")) return(dreg_detect_cores())
     v <- suppressWarnings(as.integer(v[1]))
   }
   n <- suppressWarnings(as.integer(v[1]))
@@ -397,9 +404,9 @@ silk_resolve_cores <- function() {
   n
 }
 
-#' Set SILK package options
+#' Set DReg package options
 #'
-#' Sets one or more SILK package options.
+#' Sets one or more DReg package options.
 #'
 #' @param ... Named arguments where names are option names and values are the
 #'   new option values. Registration uses an exact characteristic biomarker
@@ -410,12 +417,20 @@ silk_resolve_cores <- function() {
 #' @return Invisible NULL.
 #' @export
 #' @examples
-#' silk_options(SHIFT_GRID_STEP = 0.1)
-#' silk_opt("SHIFT_GRID_STEP")
-silk_options <- function(...) {
+#' dreg_options(SHIFT_GRID_STEP = 0.1)
+#' dreg_opt("SHIFT_GRID_STEP")
+dreg_options <- function(...) {
   args <- list(...)
+  if (length(args) && (is.null(names(args)) || any(!nzchar(names(args))))) {
+    stop("dreg_options() needs named arguments, e.g. dreg_options(N_CORES = 1).", call. = FALSE)
+  }
+  unknown <- setdiff(names(args), names(dreg_default_options()))
+  if (length(unknown)) {
+    warning("Unknown DReg option(s): ", paste(unknown, collapse = ", "),
+            ". See names(dreg_default_options()).", call. = FALSE)
+  }
   for (nm in names(args)) {
-    options(stats::setNames(list(args[[nm]]), paste0("silk.", nm)))
+    options(stats::setNames(list(args[[nm]]), paste0("dreg.", nm)))
   }
   invisible(NULL)
 }
@@ -424,9 +439,10 @@ silk_options <- function(...) {
 #'
 #' @param x Character vector of scenario identifiers.
 #' @return Character vector of human-readable scenario labels.
+#' @keywords internal
 #' @export
 pretty_scenario <- function(x) {
-  labels <- silk_opt("SCENARIO_LABELS")
+  labels <- dreg_opt("SCENARIO_LABELS")
   unname(ifelse(x %in% names(labels), labels[x], gsub("_", " ", x)))
 }
 
@@ -434,9 +450,10 @@ pretty_scenario <- function(x) {
 #'
 #' @param x Character vector of method identifiers.
 #' @return Character vector of human-readable method labels.
+#' @keywords internal
 #' @export
 pretty_method <- function(x) {
-  labels <- silk_opt("METHOD_LABELS")
+  labels <- dreg_opt("METHOD_LABELS")
   unname(ifelse(x %in% names(labels), labels[x], gsub("_", " ", x)))
 }
 
@@ -444,9 +461,10 @@ pretty_method <- function(x) {
 #'
 #' @param x Character vector of schedule identifiers.
 #' @return Character vector of human-readable schedule labels.
+#' @keywords internal
 #' @export
 pretty_schedule <- function(x) {
-  labels <- silk_opt("SCHEDULE_LABELS")
+  labels <- dreg_opt("SCHEDULE_LABELS")
   unname(ifelse(x %in% names(labels), labels[x], x))
 }
 
@@ -456,9 +474,10 @@ pretty_schedule <- function(x) {
 #'
 #' @param scenario_name Character string. One of the defined scenario names.
 #' @return A one-row data frame with scenario parameters.
+#' @keywords internal
 #' @export
 get_scenario <- function(scenario_name) {
-  scenarios <- silk_opt("SCENARIOS")
+  scenarios <- dreg_opt("SCENARIOS")
   z <- scenarios[scenarios$scenario == scenario_name, , drop = FALSE]
   if (nrow(z) != 1L) stop("Unknown scenario: ", scenario_name, call. = FALSE)
   z
@@ -470,10 +489,11 @@ get_scenario <- function(scenario_name) {
 #'
 #' @param scenario_name Character string. A scenario name.
 #' @return Numeric vector of shift grid values.
+#' @keywords internal
 #' @export
 make_shift_grid <- function(scenario_name) {
   sc <- get_scenario(scenario_name)
-  seq(sc$shift_min, sc$shift_max, by = silk_opt("SHIFT_GRID_STEP"))
+  seq(sc$shift_min, sc$shift_max, by = dreg_opt("SHIFT_GRID_STEP"))
 }
 
 #' Get default schedule for a scenario
@@ -483,7 +503,7 @@ make_shift_grid <- function(scenario_name) {
 #' @return Character string schedule name.
 #' @keywords internal
 scenario_schedule <- function(scenario_name, fallback = NULL) {
-  if (is.null(fallback)) fallback <- silk_opt("PRIMARY_SCHEDULE")
+  if (is.null(fallback)) fallback <- dreg_opt("PRIMARY_SCHEDULE")
   sc <- get_scenario(scenario_name)
   sch <- sc$default_schedule[1]
   if (is.na(sch) || !nzchar(sch)) sch <- fallback

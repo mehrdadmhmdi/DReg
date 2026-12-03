@@ -2,9 +2,9 @@
 # User-facing data specification and canonical input adapter.
 # =============================================================================
 
-#' Describe the columns and derived features used by SILK
+#' Describe the columns and derived features used by DReg
 #'
-#' SILK operates internally on a small canonical schema, but users do not need
+#' DReg operates internally on a small canonical schema, but users do not need
 #' to rename their data.  This constructor records the mapping from a user's
 #' subject/visit tables to that schema and, optionally, named functions for
 #' engineered covariates.  Comparator-specific model formulas do not belong in
@@ -22,7 +22,7 @@
 #' @param biomarker_cols Character vector of visit-table biomarker columns.
 #'   NULL preserves the package convention of detecting B1, B2, ... columns.
 #' @param covariate_cols Character vector of subject-level covariate columns
-#'   used by the SILK survival layer.
+#'   used by the DReg survival layer.
 #' @param survival_biomarkers Character vector of visit-table biomarker columns
 #'   whose most recent pre-landmark values enter the survival feature map
 #'   g(stage, Hbar).  NULL (default) uses \code{biomarker_cols} (or the
@@ -42,9 +42,9 @@
 #' @param anchor_mode Either "intercept" or "rx".  A user-created
 #'   specification defaults to an intercept-only anchor unless columns are
 #'   explicitly supplied.
-#' @return An object of class code{silk_data_spec}.
+#' @return An object of class \code{dreg_spec}.
 #' @export
-silk_data_spec <- function(
+dreg_spec <- function(
     subject_id = "id", recorded_age = "A_obs", event_time = "U",
     event = "delta", visit_number = "visit", visit_age = "A_obs_il",
     visit_lag = "lag", biomarker_cols = NULL, covariate_cols = NULL,
@@ -149,32 +149,34 @@ silk_data_spec <- function(
       anchor_covariates = anchor_covariates,
       anchor_mode = anchor_mode
     ),
-    class = "silk_data_spec"
+    class = "dreg_spec"
   )
 }
 
-#' @keywords internal
-validate_silk_data_spec <- function(spec) {
+#' @noRd
+validate_dreg_spec <- function(spec) {
   if (is.null(spec)) return(NULL)
-  if (inherits(spec, "silk_data_spec")) return(spec)
-  if (is.list(spec)) return(do.call(silk_data_spec, spec))
-  stop("data_spec must be created by silk_data_spec().", call. = FALSE)
+  if (inherits(spec, "dreg_spec")) return(spec)
+  if (is.list(spec)) return(do.call(dreg_spec, spec))
+  stop("data_spec must be created by dreg_spec().", call. = FALSE)
 }
 
-#' Adapt user data to SILK's internal schema
+#' Adapt user data to the internal DReg schema
 #'
 #' @param subjects Subject-level data frame.
 #' @param visits Visit-level data frame.
-#' @param spec A code{silk_data_spec} object.
-#' @return A list with normalized code{subjects}, code{visits}, and code{spec}.
+#' @param spec A \code{dreg_spec} object.
+#' @return A list with normalized \code{subjects}, \code{visits}, and \code{spec}.
+#' @keywords internal
 #' @export
-prepare_silk_inputs <- function(subjects, visits, spec = NULL) {
-  spec <- validate_silk_data_spec(spec)
-  if (is.null(spec)) {
-    return(list(subjects = subjects, visits = visits, spec = NULL))
-  }
+prepare_dreg_inputs <- function(subjects, visits, spec = NULL) {
+  spec <- validate_dreg_spec(spec)
   if (!is.data.frame(subjects) || !is.data.frame(visits)) {
     stop("subjects and visits must both be data frames.", call. = FALSE)
+  }
+  if (is.null(spec)) {
+    check_input_columns(subjects, visits, NULL)
+    return(list(subjects = subjects, visits = visits, spec = NULL))
   }
   subject_value <- function(data, source, canonical, required = TRUE) {
     if (is.null(source)) {
@@ -287,5 +289,42 @@ prepare_silk_inputs <- function(subjects, visits, spec = NULL) {
   if (!all(c("id", "visit", "A_obs_il", "lag") %in% names(visits))) {
     stop("The normalized visit table is missing id, visit, A_obs_il, or lag.", call. = FALSE)
   }
+  check_input_columns(subjects, visits, spec)
   list(subjects = subjects, visits = visits, spec = spec)
+}
+
+# Fail early, naming the column, on missing or non-numeric model inputs. The
+# outcome columns are checked by dreg_fit(), since prediction does not need them.
+check_input_columns <- function(subjects, visits, spec) {
+  for (nm in c("id", "A_obs")) {
+    if (!nm %in% names(subjects)) {
+      stop("The subject table needs column '", nm,
+           "' (or name your columns with dreg_spec()).", call. = FALSE)
+    }
+  }
+  for (nm in c("id", "A_obs_il")) {
+    if (!nm %in% names(visits)) {
+      stop("The visit table needs column '", nm,
+           "' (or name your columns with dreg_spec()).", call. = FALSE)
+    }
+  }
+  biomarkers <- if (!is.null(spec$biomarker_cols)) spec$biomarker_cols else bio_columns(visits)
+  check <- function(data, columns, table) {
+    for (nm in intersect(unique(columns), names(data))) {
+      value <- data[[nm]]
+      if (!is.numeric(value) && !is.logical(value)) {
+        stop("Column '", nm, "' in the ", table, " table must be numeric; ",
+             "code categories as 0/1 indicator columns.", call. = FALSE)
+      }
+      bad <- sum(!is.finite(as.numeric(value)))
+      if (bad) {
+        stop("Column '", nm, "' in the ", table, " table has ", bad,
+             " missing or non-finite value(s); drop or impute them first.", call. = FALSE)
+      }
+    }
+  }
+  check(subjects, c("A_obs", spec$covariate_cols, spec$anchor_covariates), "subject")
+  check(visits, c("A_obs_il", biomarkers, spec$template_input_covariates,
+                  spec$clock_covariates), "visit")
+  invisible(TRUE)
 }

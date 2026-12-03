@@ -15,7 +15,7 @@ testthat::test_that("user data specifications support arbitrary columns and engi
     cd8 = rev(seq_len(6)),
     stringsAsFactors = FALSE
   )
-  spec <- silk_data_spec(
+  spec <- dreg_spec(
     subject_id = "subject", recorded_age = "age_recorded",
     event_time = "follow_up", event = "status",
     visit_number = "visit_no", visit_age = "age_visit", visit_lag = NULL,
@@ -25,7 +25,7 @@ testthat::test_that("user data specifications support arbitrary columns and engi
     template_input_covariates = c("X3_sq", "lag"),
     template_input_bandwidths = c(X3_sq = 1, lag = 1)
   )
-  prepared <- prepare_silk_inputs(subjects, visits, spec)
+  prepared <- prepare_dreg_inputs(subjects, visits, spec)
   normalized_subjects <- prepared[["subjects"]]
   normalized_visits <- prepared[["visits"]]
   testthat::expect_equal(normalized_subjects[["A_obs"]], subjects[["age_recorded"]])
@@ -36,7 +36,7 @@ testthat::test_that("user data specifications support arbitrary columns and engi
 })
 
 testthat::test_that("omitted optional inputs stay self-contained", {
-  spec <- silk_data_spec(
+  spec <- dreg_spec(
     subject_id = "subject_id", recorded_age = "age_recorded",
     event_time = "follow_up", event = "status",
     visit_number = "visit_no", visit_age = "age_visit"

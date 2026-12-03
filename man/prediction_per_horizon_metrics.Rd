@@ -15,3 +15,4 @@ Data frame with one row per method/horizon/replicate combination.
 \description{
 Compute per-horizon prediction metrics
 }
+\keyword{internal}

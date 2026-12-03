@@ -15,3 +15,4 @@ Invisible TRUE on success, FALSE if files not found.
 \description{
 Creates all prediction performance plots from summary CSV files.
 }
+\keyword{internal}

@@ -435,7 +435,7 @@ registration_cores <- Sys.getenv("SILK_N_CORES", unset = "auto")
 if (grepl("^[0-9]+$", registration_cores)) {
   registration_cores <- as.integer(registration_cores)
 }
-silk_options(
+dreg_options(
   GLOBAL_SEED = GLOBAL_SEED,
   LATENT_AGE_MIN = LATENT_AGE_MIN,
   LATENT_AGE_MAX = LATENT_AGE_MAX,
@@ -520,8 +520,13 @@ silk_options(
 
 # The simulation owns its data-generating covariates. They are supplied to the
 # standalone SILK package explicitly rather than being package defaults.
-SILK_DATA_SPEC <- silk_data_spec(
+# DReg survival layer. "residual" (package default): residual-time Cox on the
+# calibrated age, covariates and current biomarkers. "attained": the
+# manuscript's attained-age Cox with delayed entry and baseline terms only.
+DREG_TIME_SCALE <- Sys.getenv("SILK_DREG_TIME_SCALE", unset = "residual")
+SILK_DATA_SPEC <- dreg_spec(
   biomarker_cols = NULL,
+  survival_biomarkers = if (identical(DREG_TIME_SCALE, "attained")) character(0) else NULL,
   covariate_cols = c("X1", "X2", "X3", "X4", "X3_sq"),
   engineered_covariates = list(
     X3_sq = function(data) as.numeric(data[["X3"]])^2 - 1

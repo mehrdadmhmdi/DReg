@@ -3,17 +3,25 @@
 # Evaluation metrics (from evaluation_prediction.R)
 # =============================================================================
 
-#' @keywords internal
+# Grouping key that keeps NA labels (e.g. n_train_setting = NA) as their own
+# group; interaction() would turn them into NA and split() would drop the rows.
+group_key <- function(..., sep = "||", drop = TRUE) {
+  interaction(lapply(list(...), function(v) addNA(factor(v), ifany = TRUE)),
+              sep = sep, drop = drop)
+}
+
+#' @noRd
 PREDICTION_COLUMNS <- c(
   "subject_id", "landmark", "horizon", "method", "risk_pred",
   "event_within_horizon", "at_risk", "fold_id", "replicate_id",
   "n_train_setting", "time_grid_setting"
 )
 
-#' Validate a SILK prediction frame
+#' Validate a prediction frame
 #'
 #' @param pred Data frame of subject-by-horizon predictions.
 #' @return The validated prediction frame in canonical column order.
+#' @keywords internal
 #' @export
 validate_prediction_frame <- function(pred) {
   missing <- setdiff(PREDICTION_COLUMNS, names(pred))
@@ -32,6 +40,7 @@ validate_prediction_frame <- function(pred) {
 #' @param y Integer vector of binary outcomes (0/1).
 #' @param score Numeric vector of predicted scores.
 #' @return Numeric scalar AUC, or NA if undefined.
+#' @keywords internal
 #' @export
 binary_auc <- function(y, score) {
   y <- as.integer(y)
@@ -52,6 +61,7 @@ binary_auc <- function(y, score) {
 #' @param p Numeric vector of predicted probabilities.
 #' @return Named numeric vector with calibration_intercept, calibration_slope,
 #'   and calibration_in_large.
+#' @keywords internal
 #' @export
 calibration_stats <- function(y, p) {
   y <- as.integer(y)
@@ -83,11 +93,16 @@ calibration_stats <- function(y, p) {
 #'
 #' @param pred A prediction frame data frame.
 #' @return Data frame with one row per method/horizon/replicate combination.
+#' @keywords internal
 #' @export
 prediction_per_horizon_metrics <- function(pred) {
   pred <- validate_prediction_frame(pred)
+  if (all(is.na(pred$event_within_horizon))) {
+    stop("The prediction frame has no known outcome labels (simulated D_star). ",
+         "For censored follow-up use dreg_evaluate().", call. = FALSE)
+  }
   pred <- pred[pred$at_risk %in% TRUE, , drop = FALSE]
-  key <- interaction(
+  key <- group_key(
     pred$time_grid_setting, pred$n_train_setting, pred$fold_id,
     pred$replicate_id, pred$method, pred$horizon,
     sep = "||", drop = TRUE
@@ -124,10 +139,11 @@ prediction_per_horizon_metrics <- function(pred) {
 #'
 #' @param per_horizon Data frame from \code{prediction_per_horizon_metrics}.
 #' @return Data frame with one row per method/replicate combination.
+#' @keywords internal
 #' @export
 prediction_replicate_metrics <- function(per_horizon) {
-  EVAL_HORIZON <- silk_opt("EVAL_HORIZON")
-  key <- interaction(
+  EVAL_HORIZON <- dreg_opt("EVAL_HORIZON")
+  key <- group_key(
     per_horizon$time_grid_setting, per_horizon$n_train_setting,
     per_horizon$fold_id, per_horizon$replicate_id, per_horizon$method,
     sep = "||", drop = TRUE
@@ -162,11 +178,15 @@ prediction_replicate_metrics <- function(per_horizon) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 prediction_calibration_bins <- function(pred, n_bins = 10L) {
   pred <- validate_prediction_frame(pred)
+  if (all(is.na(pred$event_within_horizon))) {
+    stop("The prediction frame has no known outcome labels (simulated D_star). ",
+         "For censored follow-up use dreg_evaluate().", call. = FALSE)
+  }
   pred <- pred[pred$at_risk %in% TRUE, , drop = FALSE]
-  key <- interaction(
+  key <- group_key(
     pred$time_grid_setting, pred$n_train_setting, pred$fold_id,
     pred$replicate_id, pred$method, pred$horizon,
     sep = "||", drop = TRUE
@@ -206,10 +226,11 @@ prediction_calibration_bins <- function(pred, n_bins = 10L) {
 #' @param calibration_bins Data frame returned in the calibration component of
 #'   \code{evaluate_prediction_frame}.
 #' @return A data frame of weighted calibration-bin summaries.
+#' @keywords internal
 #' @export
 summarize_calibration_bins <- function(calibration_bins) {
   if (is.null(calibration_bins) || !nrow(calibration_bins)) return(data.frame())
-  key <- interaction(
+  key <- group_key(
     calibration_bins$time_grid_setting, calibration_bins$n_train_setting,
     calibration_bins$method, calibration_bins$horizon, calibration_bins$bin,
     sep = "||", drop = TRUE
@@ -234,14 +255,14 @@ summarize_calibration_bins <- function(calibration_bins) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 mean_or_na <- function(x) {
   x <- x[is.finite(x)]
   if (!length(x)) return(NA_real_)
   mean(x)
 }
 
-#' @keywords internal
+#' @noRd
 sd_or_na <- function(x) {
   x <- x[is.finite(x)]
   if (length(x) < 2L) return(NA_real_)
@@ -252,15 +273,16 @@ sd_or_na <- function(x) {
 #'
 #' @param replicate_metrics Data frame from \code{prediction_replicate_metrics}.
 #' @return Data frame with mean, SD, SE, and CI for each metric by method.
+#' @keywords internal
 #' @export
 prediction_method_summary <- function(replicate_metrics) {
-  METHOD_ORDER <- silk_opt("METHOD_ORDER")
+  METHOD_ORDER <- dreg_opt("METHOD_ORDER")
   metric_names <- c(
     "integrated_brier_score", "mean_brier_score", "mean_auc",
     "brier_score_horizon", "auc_horizon", "calibration_intercept",
     "calibration_slope", "calibration_in_large"
   )
-  key <- interaction(
+  key <- group_key(
     replicate_metrics$time_grid_setting, replicate_metrics$n_train_setting,
     replicate_metrics$method,
     sep = "||", drop = TRUE
@@ -294,18 +316,19 @@ prediction_method_summary <- function(replicate_metrics) {
   out
 }
 
-#' Compute paired differences between SILK and comparators
+#' Compute paired differences between DReg and comparators
 #'
 #' @param replicate_metrics Data frame from \code{prediction_replicate_metrics}.
 #' @param reference Character. Reference method name (default "SILK-Gaussian").
 #' @return Data frame of paired differences with CIs.
+#' @keywords internal
 #' @export
 prediction_paired_differences <- function(replicate_metrics, reference = "SILK-Gaussian") {
   metric_names <- c(
     "integrated_brier_score", "mean_brier_score", "mean_auc",
     "brier_score_horizon", "auc_horizon", "calibration_in_large"
   )
-  setting_key <- interaction(
+  setting_key <- group_key(
     replicate_metrics$time_grid_setting, replicate_metrics$n_train_setting,
     replicate_metrics$fold_id, sep = "||", drop = TRUE
   )
@@ -340,7 +363,7 @@ prediction_paired_differences <- function(replicate_metrics, reference = "SILK-G
           difference_se = se,
           difference_ci_low = if (is.finite(se)) mu - 1.96 * se else NA_real_,
           difference_ci_high = if (is.finite(se)) mu + 1.96 * se else NA_real_,
-          direction = if (grepl("auc", met, fixed = TRUE)) "positive favors SILK" else "negative favors SILK",
+          direction = if (grepl("auc", met, fixed = TRUE)) "positive favors DReg" else "negative favors DReg",
           stringsAsFactors = FALSE
         )
         rr <- rr + 1L
@@ -363,10 +386,10 @@ prediction_paired_differences <- function(replicate_metrics, reference = "SILK-G
 #' @export
 #' @examples
 #' \dontrun{
-#' dat <- generate_dataset_fixed(200, "mean_moderate", seed = 1)
-#' fit <- fit_silk(dat$subjects, dat$visits, shift_range = c(-12, 12), seed = 1)
-#' test <- generate_dataset_fixed(100, "mean_moderate", seed = 2)
-#' pred <- predict_silk(fit, test$subjects, test$visits)
+#' dat <- dreg_simulate(200, "mean_moderate", seed = 1)
+#' fit <- dreg_fit(dat$subjects, dat$visits, shift_range = c(-12, 12), seed = 1)
+#' test <- dreg_simulate(100, "mean_moderate", seed = 2)
+#' pred <- predict(fit, test$subjects, test$visits)
 #' eval_results <- evaluate_prediction_frame(pred)
 #' }
 evaluate_prediction_frame <- function(pred) {

@@ -9,7 +9,7 @@
 #' @return Numeric vector.
 #' @keywords internal
 build_u_grid <- function(tau = NULL, n = 80L) {
-  if (is.null(tau)) tau <- silk_opt("EVAL_HORIZON")
+  if (is.null(tau)) tau <- dreg_opt("EVAL_HORIZON")
   seq(0, tau, length.out = n)
 }
 

@@ -13,35 +13,33 @@ UIUC_BLUE_HEX <- "#13294B"
 #' @return Named character vector of hex colors.
 #' @export
 method_palette <- function() {
-  METHOD_ORDER <- silk_opt("METHOD_ORDER")
-  UIUC_ORANGE <- UIUC_ORANGE_HEX
-  UIUC_BLUE <- UIUC_BLUE_HEX
-  method_colours <- c(
-    "SILK-Gaussian" = UIUC_ORANGE,
-    "SILK-Laplace" = UIUC_ORANGE,
-    "SILK-Matern32" = UIUC_ORANGE
-  )
-  labels <- pretty_method(METHOD_ORDER)
-  stats::setNames(unname(method_colours[METHOD_ORDER]), labels)
+  ids <- dreg_opt("METHOD_ORDER")
+  dreg <- c("SILK-Gaussian" = UIUC_ORANGE_HEX, "SILK-Laplace" = UIUC_BLUE_HEX,
+            "SILK-Matern32" = "#4B9CD3")
+  others <- setdiff(ids, names(dreg))
+  colours <- c(dreg, stats::setNames(
+    grDevices::hcl.colors(max(1L, length(others)), "Dark 3")[seq_along(others)], others
+  ))
+  stats::setNames(unname(colours[ids]), pretty_method(ids))
 }
 
-#' @keywords internal
+#' @noRd
 method_linetype_palette <- function() {
-  ids <- silk_opt("METHOD_ORDER")
+  ids <- dreg_opt("METHOD_ORDER")
   styles <- stats::setNames(rep("solid", length(ids)), ids)
   styles["SILK-Laplace"] <- "dashed"
   styles["SILK-Matern32"] <- "dotted"
   stats::setNames(unname(styles[ids]), pretty_method(ids))
 }
 
-#' @keywords internal
+#' @noRd
 report_method_ids <- function() {
-  silk_opt("METHOD_ORDER")
+  dreg_opt("METHOD_ORDER")
 }
 
-#' @keywords internal
+#' @noRd
 scenario_axis_labels <- function(scenario) {
-  SCENARIOS <- silk_opt("SCENARIOS")
+  SCENARIOS <- dreg_opt("SCENARIOS")
   sc <- SCENARIOS[match(scenario, SCENARIOS$scenario), , drop = FALSE]
   error_type <- c(
     normal = "Normal",
@@ -55,11 +53,11 @@ scenario_axis_labels <- function(scenario) {
   paste0(pretty_scenario(scenario), "\n", "Error SD = ", sc$sigma_eps, ", ", et)
 }
 
-#' @keywords internal
+#' @noRd
 add_time_grid_columns <- function(df) {
-  SCENARIO_ERROR_ORDER <- silk_opt("SCENARIO_ERROR_ORDER")
-  SCENARIO_SHORT_LABELS <- silk_opt("SCENARIO_SHORT_LABELS")
-  VISIT_SCHEDULES <- silk_opt("VISIT_SCHEDULES")
+  SCENARIO_ERROR_ORDER <- dreg_opt("SCENARIO_ERROR_ORDER")
+  SCENARIO_SHORT_LABELS <- dreg_opt("SCENARIO_SHORT_LABELS")
+  VISIT_SCHEDULES <- dreg_opt("VISIT_SCHEDULES")
 
   if (!"time_grid_setting" %in% names(df)) return(df)
   parts <- strsplit(as.character(df$time_grid_setting), ":", fixed = TRUE)
@@ -76,9 +74,9 @@ add_time_grid_columns <- function(df) {
   df
 }
 
-#' @keywords internal
+#' @noRd
 add_method_columns <- function(df, method_col = "method") {
-  METHOD_ORDER <- silk_opt("METHOD_ORDER")
+  METHOD_ORDER <- dreg_opt("METHOD_ORDER")
   if (!method_col %in% names(df)) return(df)
   df <- df[df[[method_col]] %in% METHOD_ORDER, , drop = FALSE]
   label_col <- if (method_col == "method") "method_label" else paste0(method_col, "_label")
@@ -95,18 +93,18 @@ add_method_columns <- function(df, method_col = "method") {
   df
 }
 
-#' SILK ggplot2 theme
+#' DReg ggplot2 theme
 #'
-#' A publication-quality ggplot2 theme for SILK visualizations.
+#' A publication-quality ggplot2 theme for DReg visualizations.
 #'
 #' @param base_size Numeric. Base font size.
 #' @return A ggplot2 theme object.
 #' @export
-theme_silk <- function(base_size = NULL) {
+theme_dreg <- function(base_size = NULL) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    stop("ggplot2 is required for theme_silk", call. = FALSE)
+    stop("ggplot2 is required for theme_dreg", call. = FALSE)
   }
-  if (is.null(base_size)) base_size <- silk_opt("FIGURE_BASE_SIZE")
+  if (is.null(base_size)) base_size <- dreg_opt("FIGURE_BASE_SIZE")
   UIUC_BLUE <- UIUC_BLUE_HEX
   ggplot2::theme_bw(base_size = base_size) +
     ggplot2::theme(
@@ -130,12 +128,13 @@ theme_silk <- function(base_size = NULL) {
 #' @param width Numeric. Figure width in inches.
 #' @param height Numeric. Figure height in inches.
 #' @return Invisible NULL.
+#' @keywords internal
 #' @export
 save_plot <- function(plot, out_dir, name, width = 12, height = 7) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop("ggplot2 is required for save_plot", call. = FALSE)
   }
-  FIGURE_DPI <- silk_opt("FIGURE_DPI")
+  FIGURE_DPI <- dreg_opt("FIGURE_DPI")
   png_file <- file.path(out_dir, paste0(name, ".png"))
   if (file.exists(png_file)) unlink(png_file)
   ggplot2::ggsave(
@@ -148,7 +147,7 @@ save_plot <- function(plot, out_dir, name, width = 12, height = 7) {
   )
 }
 
-#' @keywords internal
+#' @noRd
 rbind_fill <- function(rows) {
   rows <- rows[!vapply(rows, is.null, logical(1))]
   if (!length(rows)) return(data.frame())
@@ -161,12 +160,12 @@ rbind_fill <- function(rows) {
   do.call(rbind, rows)
 }
 
-#' @keywords internal
+#' @noRd
 wrap_labels <- function(x, width = 18) {
   vapply(as.character(x), function(z) paste(strwrap(z, width = width), collapse = "\n"), character(1))
 }
 
-#' @keywords internal
+#' @noRd
 auc_limits <- function(x) {
   x <- x[is.finite(x)]
   if (!length(x)) return(c(0.45, 1))
@@ -176,9 +175,9 @@ auc_limits <- function(x) {
   c(lo, hi)
 }
 
-#' @keywords internal
+#' @noRd
 add_setting_label <- function(df, setting) {
-  TIMEPOINT_SCHEDULES <- silk_opt("TIMEPOINT_SCHEDULES")
+  TIMEPOINT_SCHEDULES <- dreg_opt("TIMEPOINT_SCHEDULES")
   if (setting == "n_train") {
     lv <- sort(unique(df$n_train_setting[is.finite(df$n_train_setting)]))
     df$setting_label <- factor(
@@ -196,7 +195,7 @@ add_setting_label <- function(df, setting) {
   df
 }
 
-#' @keywords internal
+#' @noRd
 design_subset <- function(df, phase, setting) {
   df <- df[df$phase == phase, , drop = FALSE]
   if (!nrow(df)) return(df)
@@ -204,17 +203,17 @@ design_subset <- function(df, phase, setting) {
   df[!is.na(df$setting_label), , drop = FALSE]
 }
 
-#' @keywords internal
+#' @noRd
 metric_label_for_pairs <- function(x) {
   out <- ifelse(x == "mean_auc", "Mean AUC",
                 ifelse(x == "integrated_brier_score", "Integrated Brier Score", x))
   factor(out, levels = c("Integrated Brier Score", "Mean AUC"))
 }
 
-#' @keywords internal
+#' @noRd
 add_scenario_plot_label <- function(df) {
-  SCENARIO_PLOT_LABELS <- silk_opt("SCENARIO_PLOT_LABELS")
-  SCENARIO_ERROR_ORDER <- silk_opt("SCENARIO_ERROR_ORDER")
+  SCENARIO_PLOT_LABELS <- dreg_opt("SCENARIO_PLOT_LABELS")
+  SCENARIO_ERROR_ORDER <- dreg_opt("SCENARIO_ERROR_ORDER")
   df$scenario_plot <- factor(
     unname(SCENARIO_PLOT_LABELS[df$scenario]),
     levels = unname(SCENARIO_PLOT_LABELS[SCENARIO_ERROR_ORDER])
@@ -222,7 +221,7 @@ add_scenario_plot_label <- function(df) {
   df
 }
 
-#' @keywords internal
+#' @noRd
 save_calibration_bias_plot <- function(ms, fig_pred_dir, src_dir, phase, setting,
                                        name, subtitle, width, height) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) return(invisible(FALSE))
@@ -264,7 +263,7 @@ save_calibration_bias_plot <- function(ms, fig_pred_dir, src_dir, phase, setting
       colour = "Method",
       linetype = "Method"
     ) +
-    theme_silk(base_size = 13) +
+    theme_dreg(base_size = 13) +
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(angle = 42, hjust = 1, vjust = 1, size = 8.5, lineheight = 0.9),
       legend.position = "bottom"
@@ -273,11 +272,11 @@ save_calibration_bias_plot <- function(ms, fig_pred_dir, src_dir, phase, setting
   invisible(TRUE)
 }
 
-#' @keywords internal
+#' @noRd
 save_paired_difference_plot <- function(paired, fig_pred_dir, src_dir, phase, setting,
                                         name, subtitle, width, height) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) return(invisible(FALSE))
-  METHOD_ORDER <- silk_opt("METHOD_ORDER")
+  METHOD_ORDER <- dreg_opt("METHOD_ORDER")
   UIUC_BLUE <- UIUC_BLUE_HEX
 
   z <- paired[
@@ -331,7 +330,7 @@ save_paired_difference_plot <- function(paired, fig_pred_dir, src_dir, phase, se
       y = "Mean Paired Difference",
       colour = "Comparator"
     ) +
-    theme_silk(base_size = 13) +
+    theme_dreg(base_size = 13) +
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(angle = 42, hjust = 1, vjust = 1, size = 8.5, lineheight = 0.9),
       legend.position = "bottom"
@@ -340,7 +339,7 @@ save_paired_difference_plot <- function(paired, fig_pred_dir, src_dir, phase, se
   invisible(TRUE)
 }
 
-#' @keywords internal
+#' @noRd
 save_absolute_performance_plot <- function(ms, fig_pred_dir, src_dir, phase, setting,
                                            name, subtitle, width, height) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) return(invisible(FALSE))
@@ -392,7 +391,7 @@ save_absolute_performance_plot <- function(ms, fig_pred_dir, src_dir, phase, set
       colour = "Method",
       linetype = "Method"
     ) +
-    theme_silk(base_size = 13) +
+    theme_dreg(base_size = 13) +
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(angle = 42, hjust = 1, vjust = 1, size = 8.5, lineheight = 0.9),
       legend.position = "bottom"
@@ -401,16 +400,16 @@ save_absolute_performance_plot <- function(ms, fig_pred_dir, src_dir, phase, set
   invisible(TRUE)
 }
 
-#' @keywords internal
+#' @noRd
 make_dgm_visualization_data <- function(n = 350L) {
-  SCENARIO_ERROR_ORDER <- silk_opt("SCENARIO_ERROR_ORDER")
-  GLOBAL_SEED <- silk_opt("GLOBAL_SEED")
+  SCENARIO_ERROR_ORDER <- dreg_opt("SCENARIO_ERROR_ORDER")
+  GLOBAL_SEED <- dreg_opt("GLOBAL_SEED")
 
   subject_list <- vector("list", length(SCENARIO_ERROR_ORDER))
   visit_list <- vector("list", length(SCENARIO_ERROR_ORDER))
   for (k in seq_along(SCENARIO_ERROR_ORDER)) {
     scenario <- SCENARIO_ERROR_ORDER[k]
-    dat <- generate_dataset_fixed(
+    dat <- dreg_simulate(
       n = n,
       scenario_name = scenario,
       schedule_name = scenario_schedule(scenario),
@@ -447,6 +446,7 @@ make_dgm_visualization_data <- function(n = 350L) {
 #' @param out_dir Character. Output directory for figures.
 #' @param src_dir Character. Directory for source data CSVs.
 #' @return Invisible TRUE on success.
+#' @keywords internal
 #' @export
 make_dgm_plots <- function(out_dir, src_dir) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
@@ -458,8 +458,8 @@ make_dgm_plots <- function(out_dir, src_dir) {
     return(invisible(FALSE))
   }
 
-  SCENARIO_ERROR_ORDER <- silk_opt("SCENARIO_ERROR_ORDER")
-  SCENARIOS <- silk_opt("SCENARIOS")
+  SCENARIO_ERROR_ORDER <- dreg_opt("SCENARIO_ERROR_ORDER")
+  SCENARIOS <- dreg_opt("SCENARIOS")
   UIUC_ORANGE <- UIUC_ORANGE_HEX
   UIUC_BLUE <- UIUC_BLUE_HEX
 
@@ -483,7 +483,7 @@ make_dgm_plots <- function(out_dir, src_dir) {
       x = "Scenario",
       y = "Origin Error"
     ) +
-    theme_silk() +
+    theme_dreg() +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
   save_plot(p_eps, dgm_dir, "DGM01_origin_error_distribution", 15, 8.5)
 
@@ -511,7 +511,7 @@ make_dgm_plots <- function(out_dir, src_dir) {
       x = "True Latent Landmark Age",
       y = "Recorded Landmark Age"
     ) +
-    theme_silk()
+    theme_dreg()
   save_plot(p_latent, dgm_dir, "DGM02_recorded_vs_latent_landmark_age", 13.5, 9.5)
 
   traj_scenarios <- c("no_error", "mean_moderate", "mean_severe", "mean_strong_dense", "dist_large", "dist_strong_dense")
@@ -588,7 +588,7 @@ make_dgm_plots <- function(out_dir, src_dir) {
       colour = "Clock",
       linetype = "Clock"
     ) +
-    theme_silk()
+    theme_dreg()
   save_plot(p_traj, dgm_dir, "DGM03_biomarker_trajectory_shift", 14.5, 9.2)
 
   profile <- SCENARIOS[match(SCENARIO_ERROR_ORDER, SCENARIOS$scenario), , drop = FALSE]
@@ -603,7 +603,7 @@ make_dgm_plots <- function(out_dir, src_dir) {
       x = "Scenario",
       y = "Nominal Origin-Error Scale"
     ) +
-    theme_silk() +
+    theme_dreg() +
     ggplot2::coord_cartesian(ylim = c(0, max(profile$sigma_eps, na.rm = TRUE) + 2.2)) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
   save_plot(p_profile, dgm_dir, "DGM04_error_scenario_profile", 15, 8)
@@ -617,6 +617,7 @@ make_dgm_plots <- function(out_dir, src_dir) {
 #'
 #' @param out_dir Character. Output directory containing summary/ subdirectory.
 #' @return Invisible TRUE on success, FALSE if files not found.
+#' @keywords internal
 #' @export
 make_prediction_plots <- function(out_dir) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {

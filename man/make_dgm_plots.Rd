@@ -18,3 +18,4 @@ Invisible TRUE on success.
 Creates publication-quality plots visualizing the data-generating mechanism
 across all error scenarios.
 }
+\keyword{internal}

@@ -103,12 +103,12 @@ EOF
 # Fail before array submission if either the package API or Python backend is
 # incomplete. This catches configuration failures before thousands of tasks run.
 Rscript --vanilla -e '
-  library(SILK)
+  library(DReg)
   stopifnot(
-    is.function(fit_silk_registration),
-    is.function(predict_silk_registration),
-    identical(silk_default_options()$BIOMARKER_KERNEL, "gaussian"),
-    all(grepl("^SILK-", silk_default_options()$METHODS))
+    is.function(dreg_register),
+    is.function(getS3method("predict", "dreg_registration")),
+    identical(dreg_default_options()$BIOMARKER_KERNEL, "gaussian"),
+    all(grepl("^SILK-", dreg_default_options()$METHODS))
   )
   stopifnot(
     reticulate::py_module_available("torch"),
@@ -139,6 +139,6 @@ Rscript --vanilla -e '
     deep_fit, newdata = smoke[1:2, c("x1", "x2")], type = "survival"
   ))
   stopifnot(any(dim(deep_prediction) == 2L), all(is.finite(deep_prediction)))
-  cat("Loaded SILK", as.character(packageVersion("SILK")), "from", find.package("SILK"), "\n")
+  cat("Loaded DReg", as.character(packageVersion("DReg")), "from", find.package("DReg"), "\n")
   cat("DeepSurv Python:", reticulate::py_config()$python, "(CPU only)\n")
 '

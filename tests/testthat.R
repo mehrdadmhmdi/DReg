@@ -1,4 +1,4 @@
 library(testthat)
-library(SILK)
+library(DReg)
 
-test_check("SILK")
+test_check("DReg")

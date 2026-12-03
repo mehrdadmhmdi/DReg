@@ -8,6 +8,7 @@
 #' @param x Numeric vector or matrix of probabilities.
 #' @param eps Numeric. Small positive number for clipping.
 #' @return Clipped probabilities with same dimensions as input.
+#' @keywords internal
 #' @export
 clip_probability <- function(x, eps = 1e-6) {
   y <- pmin(pmax(x, eps), 1 - eps)
@@ -15,7 +16,7 @@ clip_probability <- function(x, eps = 1e-6) {
   y
 }
 
-#' @keywords internal
+#' @noRd
 first_biomarker_col <- function(visits) {
   bio_columns(visits)[1]
 }
@@ -53,7 +54,9 @@ method_context <- function(method, fold_id = 1L, replicate_id = 1L,
 #' @param context Method context list from \code{method_context}.
 #' @return Data frame with columns: subject_id, landmark, horizon, method,
 #'   risk_pred, event_within_horizon, at_risk, fold_id, replicate_id,
-#'   n_train_setting, time_grid_setting.
+#'   n_train_setting, time_grid_setting, and, when \code{subjects} has
+#'   \code{U} and \code{delta}, the follow-up \code{time} and \code{status}.
+#' @keywords internal
 #' @export
 prediction_frame <- function(subjects, landmark, horizons, risk_mat, context) {
   horizons <- as.numeric(horizons)
@@ -84,11 +87,17 @@ prediction_frame <- function(subjects, landmark, horizons, risk_mat, context) {
     time_grid_setting = context$time_grid_setting,
     stringsAsFactors = FALSE
   )
-  out[, c(
+  out <- out[, c(
     "subject_id", "landmark", "horizon", "method", "risk_pred",
     "event_within_horizon", "at_risk", "fold_id", "replicate_id",
     "n_train_setting", "time_grid_setting"
   ), drop = FALSE]
+  # Observed follow-up from the landmark, for censoring-aware evaluation.
+  if (all(c("U", "delta") %in% names(subjects))) {
+    out$time <- rep(as.numeric(subjects$U), each = length(horizons))
+    out$status <- rep(as.integer(subjects$delta), each = length(horizons))
+  }
+  out
 }
 
 #' Standardize a matrix using training statistics
@@ -151,19 +160,19 @@ step_eval <- function(times, values, grid) {
   out
 }
 
-#' @keywords internal
+#' @noRd
 fit_km_model <- function(time, status) {
   fit <- survival::survfit(survival::Surv(time, status) ~ 1)
   list(time = fit$time, surv = fit$surv)
 }
 
-#' @keywords internal
+#' @noRd
 predict_km_risk <- function(km, horizons, n) {
   s <- step_eval_survival(km$time, km$surv, horizons)
   matrix(rep(1 - s, n), nrow = n, byrow = TRUE)
 }
 
-#' @keywords internal
+#' @noRd
 make_model_frame <- function(time, status, x) {
   x <- as.matrix(x)
   df <- data.frame(time = time, status = status, x, check.names = FALSE)
@@ -183,7 +192,7 @@ independent_columns <- function(x, keep) {
   keep
 }
 
-#' @keywords internal
+#' @noRd
 fit_age_scale_cox <- function(subjects, start_age, x) {
   x <- as.matrix(x)
   keep <- if (ncol(x) > 0L) {
@@ -208,6 +217,8 @@ fit_age_scale_cox <- function(subjects, start_age, x) {
       error = function(e) NULL
     )
     if (is.null(fit)) {
+      warning("fit_age_scale_cox: null Cox fit failed; using a marginal Kaplan-Meier prediction.",
+              call. = FALSE)
       return(list(type = "km", km = km, keep = keep, center = numeric(0), scale = numeric(0)))
     }
     bh <- survival::basehaz(fit, centered = FALSE)
@@ -235,7 +246,7 @@ fit_age_scale_cox <- function(subjects, start_age, x) {
        center = std$center, scale = std$scale, km = km)
 }
 
-#' @keywords internal
+#' @noRd
 predict_age_scale_cox_risk <- function(model, landmark_age, x_new, horizons) {
   x_new <- as.matrix(x_new)
   if (length(model$keep)) x_new <- x_new[, model$keep, drop = FALSE]
@@ -265,7 +276,7 @@ predict_age_scale_cox_risk <- function(model, landmark_age, x_new, horizons) {
   clip_probability(risk)
 }
 
-#' Fit the SILK residual-time Cox survival layer
+#' Fit the DReg residual-time Cox survival layer
 #'
 #' Fits the manuscript's working model
 #' \eqn{\lambda_j(u \mid v) = \lambda_{0j}(u) \exp(\beta^\top v)} for residual
@@ -368,12 +379,12 @@ predict_residual_cox_risk <- function(model, x_new, horizons) {
   clip_probability(1 - exp(-outer(exp(lp), H0, "*")))
 }
 
-#' @keywords internal
-#' Most recent biomarker values at or before the recorded landmark.
-#' The values themselves and the within-subject visit ordering are invariant
-#' to a common origin shift, so these features belong to the invariant
-#' history Hbar of the calibrated estimand.
-current_biomarker_matrix <- function(subjects, visits, biomarker_cols) {
+# Most recent biomarker values at or before the recorded landmark. Values and
+# within-subject visit order are invariant to a common origin shift, so these
+# features belong to the invariant history Hbar. A subject with no
+# pre-landmark visit gets the training mean (impute), never a future value.
+#' @noRd
+current_biomarker_matrix <- function(subjects, visits, biomarker_cols, impute = NULL) {
   biomarker_cols <- unique(as.character(biomarker_cols))
   out <- matrix(NA_real_, nrow = nrow(subjects), ncol = length(biomarker_cols),
                 dimnames = list(NULL, paste0("current_", biomarker_cols)))
@@ -383,31 +394,28 @@ current_biomarker_matrix <- function(subjects, visits, biomarker_cols) {
     stop("Missing survival biomarker columns: ",
          paste(missing, collapse = ", "), call. = FALSE)
   }
-  landmark <- stats::setNames(as.numeric(subjects$A_obs), as.character(subjects$id))
-  for (i in seq_len(nrow(subjects))) {
-    sv <- visits[visits$id == subjects$id[i], , drop = FALSE]
-    if (!nrow(sv)) next
-    # Only visits at or before the landmark belong to the invariant history
-    # Hbar; a subject with no pre-landmark visit contributes NA (imputed
-    # below), never a post-landmark (future) value.
-    sv <- sv[sv$A_obs_il <= landmark[[as.character(subjects$id[i])]] + 1e-8, ,
-             drop = FALSE]
-    if (!nrow(sv)) next
-    sv <- sv[order(sv$A_obs_il, decreasing = TRUE), , drop = FALSE]
-    out[i, ] <- as.numeric(sv[1, biomarker_cols, drop = TRUE])
-  }
-  out[!is.finite(out)] <- 0
+  row <- match(as.character(visits$id), as.character(subjects$id))
+  pre <- !is.na(row) & visits$A_obs_il <= as.numeric(subjects$A_obs)[row] + 1e-8
+  pre_visits <- visits[pre, , drop = FALSE]
+  pre_row <- row[pre]
+  ord <- order(pre_row, -pre_visits$A_obs_il)
+  last <- ord[!duplicated(pre_row[ord])]
+  out[pre_row[last], ] <- as.matrix(pre_visits[last, biomarker_cols, drop = FALSE])
+  if (is.null(impute)) impute <- colMeans(out, na.rm = TRUE)
+  impute[!is.finite(impute)] <- 0
+  for (j in seq_len(ncol(out))) out[!is.finite(out[, j]), j] <- impute[[j]]
+  attr(out, "impute") <- impute
   out
 }
 
-#' @keywords internal
+#' @noRd
 base_covariates <- function(subjects, specification = c("correct", "misspecified"),
                              covariate_cols = NULL) {
   specification <- match.arg(specification)
   columns <- if (!is.null(covariate_cols)) {
     unique(as.character(covariate_cols))
   } else {
-    unique(as.character(silk_opt("SURVIVAL_COVARIATES")))
+    unique(as.character(dreg_opt("SURVIVAL_COVARIATES")))
   }
   columns <- columns[nzchar(columns)]
   missing <- setdiff(columns, names(subjects))
@@ -418,7 +426,7 @@ base_covariates <- function(subjects, specification = c("correct", "misspecified
   as.matrix(subjects[, columns, drop = FALSE])
 }
 
-#' @keywords internal
+#' @noRd
 current_marker_value <- function(subjects, visits, clock = c("recorded", "latent")) {
   clock <- match.arg(clock)
   b <- first_biomarker_col(visits)
@@ -441,7 +449,7 @@ current_marker_value <- function(subjects, visits, clock = c("recorded", "latent
   out
 }
 
-#' @keywords internal
+#' @noRd
 align_covariate_columns <- function(x, column_names) {
   x <- as.data.frame(x, check.names = FALSE)
   missing <- setdiff(column_names, names(x))
@@ -451,7 +459,7 @@ align_covariate_columns <- function(x, column_names) {
   x[, column_names, drop = FALSE]
 }
 
-#' @keywords internal
+#' @noRd
 draw_time_error <- function(subjects, n_impute, sd = NULL, use_truth = FALSE) {
   if (is.null(sd)) sd <- 1.5
   n <- nrow(subjects)
@@ -462,7 +470,7 @@ draw_time_error <- function(subjects, n_impute, sd = NULL, use_truth = FALSE) {
   matrix(stats::rnorm(n * n_impute, mean = 0, sd = sd), nrow = n, ncol = n_impute)
 }
 
-#' @keywords internal
+#' @noRd
 shift_recorded_time <- function(subjects, visits, eps_draw) {
   subjects2 <- subjects
   visits2 <- visits
