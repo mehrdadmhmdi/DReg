@@ -1,7 +1,7 @@
 Package: DReg
 Type: Package
 Title: Distributional Registration for Survival Prediction Under Origin-Time Error
-Version: 0.2.0
+Version: 0.3.0
 Authors@R: person("Mehrdad", "Mohammadi", email = "mohammadi.mehrdad93@gmail.com", role = c("aut", "cre"))
 Description: Absolute risk prediction when the recorded origin of a disease
     process (for example seroconversion age) carries subject-specific error.

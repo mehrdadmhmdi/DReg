@@ -379,6 +379,53 @@ predict_residual_cox_risk <- function(model, x_new, horizons) {
   clip_probability(1 - exp(-outer(exp(lp), H0, "*")))
 }
 
+# Beran's conditional Kaplan--Meier estimator (manuscript appendix app:beran):
+# a product-limit curve with Gaussian weights on the standardized features.
+# Default bandwidth n^(-1/(d+4)), as in the simulation benchmarks.
+#' @noRd
+fit_beran_risk <- function(time, status, x, bandwidth = NULL) {
+  x <- as.matrix(x)
+  if (is.null(bandwidth)) bandwidth <- length(time)^(-1 / (max(1L, ncol(x)) + 4))
+  if (!is.numeric(bandwidth) || length(bandwidth) != 1L ||
+      !is.finite(bandwidth) || bandwidth <= 0) {
+    stop("The Beran bandwidth must be a single positive number.", call. = FALSE)
+  }
+  std <- standardize_matrix(x)
+  list(type = "beran", time = as.numeric(time), status = as.integer(status),
+       state = std$train, center = std$center, scale = std$scale,
+       feature_names = colnames(x), bandwidth = bandwidth,
+       km = fit_km_model(time, status))
+}
+
+# The curve is held constant beyond the last training event; a query with
+# total weight <= 1e-10 gets the marginal Kaplan--Meier curve.
+# ponytail: builds n_new x n_train weights at once; chunk the rows if that
+# ever exceeds memory.
+#' @noRd
+predict_beran_risk <- function(model, x_new, horizons) {
+  x_new <- as.matrix(x_new)
+  if (!is.null(model$feature_names) && !is.null(colnames(x_new))) {
+    x_new <- x_new[, model$feature_names, drop = FALSE]
+  }
+  x_new <- apply_standardizer(x_new, model)
+  horizons <- as.numeric(horizons)
+  km_risk <- predict_km_risk(model$km, horizons, nrow(x_new))
+  event_times <- sort(unique(model$time[model$status == 1L & model$time <= max(horizons)]))
+  if (!length(event_times)) return(clip_probability(km_risk))
+  d2 <- outer(rowSums(x_new^2), rowSums(model$state^2), "+") -
+    2 * tcrossprod(x_new, model$state)
+  w <- exp(-0.5 * pmax(d2, 0) / model$bandwidth^2)
+  at_risk <- w %*% outer(model$time, event_times, ">=")
+  events <- w %*% (outer(model$time, event_times, "==") * (model$status == 1L))
+  step <- ifelse(at_risk > 1e-10, pmin(pmax(1 - events / at_risk, 0), 1), 1)
+  for (m in seq_len(ncol(step))[-1L]) step[, m] <- step[, m - 1L] * step[, m]
+  surv <- cbind(1, step)[, findInterval(horizons, event_times) + 1L, drop = FALSE]
+  risk <- 1 - surv
+  fallback <- rowSums(w) <= 1e-10
+  risk[fallback, ] <- km_risk[fallback, ]
+  clip_probability(risk)
+}
+
 # Most recent biomarker values at or before the recorded landmark. Values and
 # within-subject visit order are invariant to a common origin shift, so these
 # features belong to the invariant history Hbar. A subject with no

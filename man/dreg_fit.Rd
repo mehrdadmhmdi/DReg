@@ -14,7 +14,9 @@ dreg_fit(
   registration = NULL,
   biomarker_kernel = NULL,
   data_spec = NULL,
-  time_scale = c("residual", "attained")
+  time_scale = c("residual", "attained"),
+  survival_model = c("cox", "beran"),
+  beran_bandwidth = NULL
 )
 }
 \arguments{
@@ -36,7 +38,7 @@ indicator \code{delta}, and covariates.}
 \code{c(DEFAULT_SHIFT_GRID_MIN, DEFAULT_SHIFT_GRID_MAX)}.}
 
 \item{method}{Label stored in predictions. Defaults to
-\code{"DReg-<kernel>"}.}
+\code{"DReg-<kernel>"}, with \code{"-Beran"} appended for the Beran layer.}
 
 \item{registration}{Optional fitted \code{dreg_registration} to reuse.}
 
@@ -48,7 +50,16 @@ indicator \code{delta}, and covariates.}
 \item{time_scale}{\code{"residual"} (default) fits the Cox model on time
 since the landmark with the calibrated age as a covariate.
 \code{"attained"} fits it on attained age with delayed entry at the
-calibrated landmark age.}
+calibrated landmark age. Used by the Cox layer only.}
+
+\item{survival_model}{\code{"cox"} (default) or \code{"beran"}. The Beran
+layer is a product-limit estimator of residual survival with Gaussian
+weights on the standardized features. It uses the same features as the
+Cox layer, which \code{\link{dreg_spec}} can change.}
+
+\item{beran_bandwidth}{Bandwidth of the Beran weights on the standardized
+features. Defaults to \eqn{n^{-1/(d+4)}} for \eqn{n} subjects and
+\eqn{d} features.}
 }
 \value{
 An object of class \code{dreg}. Use \code{predict()} for risks,
@@ -56,15 +67,20 @@ An object of class \code{dreg}. Use \code{predict()} for risks,
 }
 \description{
 Registers the training subjects (\code{\link{dreg_register}}), replaces the
-recorded landmark age by the cross-fitted calibrated age, and fits a Cox
+recorded landmark age by the cross-fitted calibrated age, and fits a
 survival layer on the calibrated age, the subject covariates, and the
-current biomarker values. No error distribution is assumed: only a range of
-candidate shifts is needed.
+current biomarker values: a Cox model (default) or Beran's conditional
+Kaplan--Meier estimator. No error distribution is assumed: only a range of
+candidate shifts is needed. To fit another survival layer on the same
+registration, pass \code{registration = fit$registration}.
 }
 \examples{
 \donttest{
 train <- dreg_simulate(120, "mean_moderate", seed = 1)
 fit <- dreg_fit(train$subjects, train$visits, shift_range = c(-6, 6), seed = 1)
 fit
+# Beran layer on the same registration
+fit_beran <- dreg_fit(train$subjects, train$visits,
+                      registration = fit$registration, survival_model = "beran")
 }
 }

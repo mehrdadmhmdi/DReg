@@ -229,10 +229,12 @@ validate_dreg_registration <- function(registration, train_subjects) {
 #' Fit a DReg risk model
 #'
 #' Registers the training subjects (\code{\link{dreg_register}}), replaces the
-#' recorded landmark age by the cross-fitted calibrated age, and fits a Cox
+#' recorded landmark age by the cross-fitted calibrated age, and fits a
 #' survival layer on the calibrated age, the subject covariates, and the
-#' current biomarker values. No error distribution is assumed: only a range of
-#' candidate shifts is needed.
+#' current biomarker values: a Cox model (default) or Beran's conditional
+#' Kaplan--Meier estimator. No error distribution is assumed: only a range of
+#' candidate shifts is needed. To fit another survival layer on the same
+#' registration, pass \code{registration = fit$registration}.
 #'
 #' @param train_subjects Data frame with one row per training subject. With
 #'   the default column names it holds \code{id}, the recorded landmark age
@@ -247,7 +249,7 @@ validate_dreg_registration <- function(registration, train_subjects) {
 #'   \code{shift_grid} is omitted. Defaults to
 #'   \code{c(DEFAULT_SHIFT_GRID_MIN, DEFAULT_SHIFT_GRID_MAX)}.
 #' @param method Label stored in predictions. Defaults to
-#'   \code{"DReg-<kernel>"}.
+#'   \code{"DReg-<kernel>"}, with \code{"-Beran"} appended for the Beran layer.
 #' @param registration Optional fitted \code{dreg_registration} to reuse.
 #' @param biomarker_kernel \code{"gaussian"} (default), \code{"laplace"}, or
 #'   \code{"matern32"}; used when \code{registration} is not supplied.
@@ -255,7 +257,14 @@ validate_dreg_registration <- function(registration, train_subjects) {
 #' @param time_scale \code{"residual"} (default) fits the Cox model on time
 #'   since the landmark with the calibrated age as a covariate.
 #'   \code{"attained"} fits it on attained age with delayed entry at the
-#'   calibrated landmark age.
+#'   calibrated landmark age. Used by the Cox layer only.
+#' @param survival_model \code{"cox"} (default) or \code{"beran"}. The Beran
+#'   layer is a product-limit estimator of residual survival with Gaussian
+#'   weights on the standardized features. It uses the same features as the
+#'   Cox layer, which \code{\link{dreg_spec}} can change.
+#' @param beran_bandwidth Bandwidth of the Beran weights on the standardized
+#'   features. Defaults to \eqn{n^{-1/(d+4)}} for \eqn{n} subjects and
+#'   \eqn{d} features.
 #' @return An object of class \code{dreg}. Use \code{predict()} for risks,
 #'   \code{plot()} for registration diagnostics.
 #' @export
@@ -264,12 +273,24 @@ validate_dreg_registration <- function(registration, train_subjects) {
 #' train <- dreg_simulate(120, "mean_moderate", seed = 1)
 #' fit <- dreg_fit(train$subjects, train$visits, shift_range = c(-6, 6), seed = 1)
 #' fit
+#' # Beran layer on the same registration
+#' fit_beran <- dreg_fit(train$subjects, train$visits,
+#'                       registration = fit$registration, survival_model = "beran")
 #' }
 dreg_fit <- function(train_subjects, train_visits, shift_grid = NULL, seed = NULL,
                      shift_range = NULL, method = NULL, registration = NULL,
                      biomarker_kernel = NULL, data_spec = NULL,
-                     time_scale = c("residual", "attained")) {
+                     time_scale = c("residual", "attained"),
+                     survival_model = c("cox", "beran"), beran_bandwidth = NULL) {
   time_scale <- match.arg(time_scale)
+  survival_model <- match.arg(survival_model)
+  if (survival_model == "beran" && time_scale == "attained") {
+    stop("The Beran layer models time since the landmark; use time_scale = \"residual\".",
+         call. = FALSE)
+  }
+  if (survival_model == "cox" && !is.null(beran_bandwidth)) {
+    stop("beran_bandwidth applies only to survival_model = \"beran\".", call. = FALSE)
+  }
   if (is.null(data_spec) && !is.null(registration) &&
       !is.null(registration$input_spec)) {
     data_spec <- registration$input_spec
@@ -302,7 +323,10 @@ dreg_fit <- function(train_subjects, train_visits, shift_grid = NULL, seed = NUL
   }
   grid <- registration$grid
   builder <- registration$final_template$biomarker_builder
-  if (is.null(method)) method <- dreg_method_label(builder$kernel)
+  if (is.null(method)) {
+    method <- dreg_method_label(builder$kernel)
+    if (survival_model == "beran") method <- paste0(method, "-Beran")
+  }
   # Cross-fitted calibrated stages: a training subject's shift comes from a
   # template fitted on the complementary folds.
   train_stage <- registration$train_stage$S_hat[
@@ -311,7 +335,9 @@ dreg_fit <- function(train_subjects, train_visits, shift_grid = NULL, seed = NUL
   survival_biomarkers <- dreg_survival_biomarker_cols(data_spec, train_visits)
   x <- survival_feature_matrix(train_subjects, train_visits, train_stage,
                                data_spec, biomarker_cols = survival_biomarkers)
-  risk_fit <- if (time_scale == "residual") {
+  risk_fit <- if (survival_model == "beran") {
+    fit_beran_risk(train_subjects$U, train_subjects$delta, x, beran_bandwidth)
+  } else if (time_scale == "residual") {
     # lambda(u | v) = lambda_0(u) exp(beta'v), v = g(calibrated age, history).
     fit_residual_cox(train_subjects$U, train_subjects$delta, x)
   } else {
@@ -339,6 +365,7 @@ dreg_fit <- function(train_subjects, train_visits, shift_grid = NULL, seed = NUL
       survival_impute = attr(x, "impute"),
       input_spec = data_spec,
       survival_time_scale = time_scale,
+      survival_model = survival_model,
       max_followup = max(train_subjects$U, na.rm = TRUE),
       n_train = nrow(train_subjects),
       n_events = sum(train_subjects$delta == 1, na.rm = TRUE),
@@ -402,7 +429,7 @@ predict.dreg <- function(object, new_subjects, new_visits, horizons = NULL,
   if (is.null(horizons)) horizons <- dreg_opt("PREDICTION_HORIZONS")
   if (!is.null(object$max_followup) && max(horizons) > object$max_followup) {
     warning("Horizons beyond the longest training follow-up (",
-            signif(object$max_followup, 3), " years) extrapolate the baseline hazard.",
+            signif(object$max_followup, 3), " years) extrapolate the survival layer.",
             call. = FALSE)
   }
   data_spec <- object$input_spec
@@ -422,7 +449,9 @@ predict.dreg <- function(object, new_subjects, new_visits, horizons = NULL,
     stop("Prediction features do not match the fitted survival feature map.",
          call. = FALSE)
   }
-  risk <- if (identical(object$survival_time_scale, "attained")) {
+  risk <- if (identical(object$survival_model, "beran")) {
+    predict_beran_risk(object$fit, x, horizons)
+  } else if (identical(object$survival_time_scale, "attained")) {
     predict_age_scale_cox_risk(object$fit, stage,
                                x[, setdiff(colnames(x), "stage"), drop = FALSE], horizons)
   } else {
@@ -448,8 +477,12 @@ print.dreg <- function(x, ...) {
   cat("DReg risk model (", x$method, ")\n", sep = "")
   cat("  Training subjects: ", x$n_train, " (", x$n_events, " events)\n", sep = "")
   print_registration_summary(reg)
-  cat("  Survival layer: Cox on ",
-      if (identical(x$survival_time_scale, "attained")) "attained age" else "time since landmark",
+  layer <- if (identical(x$survival_model, "beran")) {
+    paste0("Beran on time since landmark (bandwidth ", signif(x$fit$bandwidth, 3), ")")
+  } else if (identical(x$survival_time_scale, "attained")) {
+    "Cox on attained age"
+  } else "Cox on time since landmark"
+  cat("  Survival layer: ", layer,
       "\n  Features: ", paste(x$survival_features, collapse = ", "), "\n", sep = "")
   invisible(x)
 }

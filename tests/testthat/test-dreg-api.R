@@ -133,6 +133,59 @@ testthat::test_that("IPCW metrics equal the plain metrics without censoring", {
   testthat::expect_equal(ev$metrics$brier, mean((y - risk)^2), tolerance = 1e-10)
 })
 
+testthat::test_that("Beran estimator matches its product-limit definition", {
+  set.seed(4)
+  n <- 120
+  x <- cbind(a = rnorm(n), b = rnorm(n))
+  time <- round(rexp(n, exp(0.4 * x[, 1])), 1)  # rounding creates ties
+  status <- rbinom(n, 1, 0.7)
+  h <- c(0.5, 1, 2)
+  # Flat weights (huge bandwidth) give the marginal Kaplan-Meier curve.
+  flat <- fit_beran_risk(time, status, x, bandwidth = 1e8)
+  km <- summary(survival::survfit(survival::Surv(time, status) ~ 1), times = h, extend = TRUE)
+  testthat::expect_equal(as.numeric(predict_beran_risk(flat, x[1:3, ], h)[1, ]),
+                         1 - km$surv, tolerance = 1e-6)
+  # Direct evaluation of the weighted product-limit formula for one query.
+  fit <- fit_beran_risk(time, status, x, bandwidth = 0.7)
+  q <- c(a = 0.3, b = -0.2)
+  z <- sweep(sweep(x, 2, fit$center, "-"), 2, fit$scale, "/")
+  zq <- (q - fit$center) / fit$scale
+  w <- exp(-0.5 * colSums((t(z) - zq)^2) / 0.7^2)
+  s <- sapply(h, function(u) {
+    tt <- sort(unique(time[status == 1 & time <= u]))
+    prod(sapply(tt, function(t) 1 - sum(w * (time == t) * status) / sum(w * (time >= t))))
+  })
+  testthat::expect_equal(as.numeric(predict_beran_risk(fit, rbind(q), h)), 1 - s,
+                         tolerance = 1e-10)
+})
+
+testthat::test_that("the Beran layer reuses a fitted registration", {
+  fit <- small_fit()
+  train <- dreg_simulate(80, "mean_moderate", seed = 101)
+  ber <- dreg_fit(train$subjects, train$visits, registration = fit$registration,
+                  survival_model = "beran")
+  testthat::expect_identical(ber$survival_model, "beran")
+  testthat::expect_identical(ber$method, "DReg-Gaussian-Beran")
+  testthat::expect_equal(ber$train_stage, fit$train_stage)
+  testthat::expect_output(print(ber), "Beran on time since landmark")
+  test <- dreg_simulate(30, "mean_moderate", seed = 104)
+  pred <- predict(ber, test$subjects, test$visits, horizons = 1:3)
+  testthat::expect_s3_class(pred, "dreg_prediction")
+  wide <- matrix(pred$risk_pred[order(pred$subject_id, pred$horizon)], ncol = 3, byrow = TRUE)
+  testthat::expect_true(all(diff(t(wide)) >= -1e-12))
+  testthat::expect_identical(dreg_evaluate(pred)$weighting, "ipcw_km")
+  testthat::expect_error(
+    dreg_fit(train$subjects, train$visits, registration = fit$registration,
+             survival_model = "beran", time_scale = "attained"),
+    "time since the landmark"
+  )
+  testthat::expect_error(
+    dreg_fit(train$subjects, train$visits, registration = fit$registration,
+             beran_bandwidth = 0.5),
+    "only to survival_model"
+  )
+})
+
 testthat::test_that("the attained-age survival layer fits and predicts", {
   fit <- small_fit()
   train <- dreg_simulate(80, "mean_moderate", seed = 101)

@@ -14,8 +14,10 @@ How it works:
    whose aligned history best matches the template is that subject's
    estimated origin shift. Shifts are cross-fitted so that a subject's
    template never saw that subject.
-3. A Cox model on the calibrated landmark age, covariates and current
-   biomarker values gives absolute risks at chosen horizons.
+3. A survival model on the calibrated landmark age, covariates and current
+   biomarker values gives absolute risks at chosen horizons. It is a Cox
+   model by default, or Beran's conditional Kaplan–Meier estimator with
+   `survival_model = "beran"`.
 
 No error distribution has to be specified, only a range of plausible shifts.
 
@@ -62,6 +64,11 @@ pred <- predict(fit, test$subjects, test$visits, horizons = 1:4)
 # Censoring-aware evaluation: IPCW AUC, Brier score, calibration
 ev <- dreg_evaluate(pred)
 ev
+
+# Beran's estimator instead of Cox, reusing the same registration
+fit_beran <- dreg_fit(train$subjects, train$visits,
+                      registration = fit$registration, survival_model = "beran")
+dreg_evaluate(predict(fit_beran, test$subjects, test$visits, horizons = 1:4))
 
 # Plots
 plot(fit)                     # cross-fitted shifts ("ages" and "gap" also available)
