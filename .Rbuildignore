@@ -10,5 +10,6 @@
 ^\.claude$
 ^example$
 ^benchmark$
+^tests$
 ^DReg\.Rcheck$
 ^SILK\.Rcheck$

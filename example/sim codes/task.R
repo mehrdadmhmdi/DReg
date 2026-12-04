@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # =============================================================================
 # task.R
-# One Slurm-array task = one Monte Carlo replication for one design cell.
+# One task = one Monte Carlo replication of one design cell (SILK_TASK_ID).
 # Outputs are prediction-focused subject-level risks plus derived metrics.
 # =============================================================================
 

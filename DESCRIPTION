@@ -25,9 +25,4 @@ Imports:
     rlang,
     ggplot2 (>= 3.4.0),
     grid
-Suggests:
-    testthat (>= 3.0.0),
-    withr,
-    pkgload
-Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.1

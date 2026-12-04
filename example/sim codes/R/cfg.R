@@ -585,17 +585,12 @@ build_task_plan <- function() {
 fixed_task_count <- function() nrow(build_task_plan())
 
 select_task_from_env <- function() {
-  task_id_source <- "SILK_TASK_ID"
-  task_id_value <- Sys.getenv("SILK_TASK_ID", unset = "")
-  if (!nzchar(task_id_value)) {
-    task_id_source <- "SLURM_ARRAY_TASK_ID"
-    task_id_value <- Sys.getenv("SLURM_ARRAY_TASK_ID", unset = "1")
-  }
+  task_id_value <- Sys.getenv("SILK_TASK_ID", unset = "1")
   task_id <- as.integer(task_id_value)
   plan <- build_task_plan()
   if (!is.finite(task_id) || task_id < 1L || task_id > nrow(plan)) {
     stop(
-      "Invalid ", task_id_source, "=", task_id_value,
+      "Invalid SILK_TASK_ID=", task_id_value,
       "; expected 1..", nrow(plan),
       call. = FALSE
     )

@@ -21,7 +21,7 @@ remotes::install_git("https://github.com/mehrdadmhmdi/DReg")
 
 DReg needs R 3.5.0 or later and installs any missing `ggplot2` (3.4.0 or later), `rlang` and
 `survival`. It also uses `stats`, `utils`, `graphics`, `grDevices`, `grid` and `parallel`, which come
-with R. `testthat`, `withr` and `pkgload` are needed only for the package tests.
+with R.
 
 ## Toy example
 
@@ -111,6 +111,5 @@ serially.
 
 ## Reproducing the paper
 
-`example/sim codes/` holds the simulation study and `example/real_datasets/MACS/` the MACS analysis.
-`benchmark/` reruns a subset of both with this package and compares the results with the published
-tables.
+`example/sim codes/` holds the simulation study (run it locally with `run_local.R`; see its README)
+and `example/real_datasets/MACS/` the MACS data and analysis.

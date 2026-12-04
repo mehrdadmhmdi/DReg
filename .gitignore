@@ -1,13 +1,10 @@
 example/results/
-# Track the cluster implementation while excluding generated data and logs.
 !example/sim codes/
 example/sim codes/*
 !example/sim codes/R/
 example/sim codes/R/*
 !example/sim codes/R/*.R
 !example/sim codes/*.R
-!example/sim codes/*.sh
-!example/sim codes/*.sbatch
 !example/sim codes/README.md
 example/real_datasets/MWCCS
 example/real_datasets/WIHS
@@ -30,12 +27,13 @@ example/real_datasets/MACS/analysis/figures/
 .Rhistory
 *.RData
 *.Rhistory
-benchmark/results/sim_tmp_*/
-benchmark/results/macs/macs_predictions.csv
-benchmark/results/macs/macs_profile_diagnostics.csv
-benchmark/results/macs/figures/
-benchmark/results/*.log
 
 # Local session files and stray plot output (can hold local paths)
 .claude/
 Rplots.pdf
+
+# Internal checks and outputs kept locally, not published
+benchmark/
+tests/
+example/dgm_*.png
+example/simulation results/

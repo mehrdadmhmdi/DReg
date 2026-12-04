@@ -7,8 +7,8 @@
 source_silk_prediction_modules <- function() {
   if (!requireNamespace("DReg", quietly = TRUE)) {
     stop(
-      "The SILK package is not installed in this R library. Run the cluster ",
-      "package-preparation script before task.R.",
+      "The DReg package is not installed. Install it with ",
+      "remotes::install_git(\"https://github.com/mehrdadmhmdi/DReg\").",
       call. = FALSE
     )
   }
@@ -208,14 +208,11 @@ run_one_method_full <- function(method, train, test, cell, seed_base,
   list(method = method, pred = pred_value, status = status)
 }
 
-# Number of CPU workers for method-level parallelism. Defaults to
-# SLURM_CPUS_PER_TASK; override with SILK_METHOD_CORES (lower it to bound memory).
+# Number of CPU workers for method-level parallelism. Defaults to 1; raise it
+# with SILK_METHOD_CORES (lower values bound memory).
 silk_method_cores <- function() {
-  n <- suppressWarnings(as.integer(Sys.getenv("SILK_METHOD_CORES", unset = "")))
-  if (is.na(n) || n < 1L) {
-    n <- suppressWarnings(as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", unset = "1")))
-    if (is.na(n) || n < 1L) n <- 1L
-  }
+  n <- suppressWarnings(as.integer(Sys.getenv("SILK_METHOD_CORES", unset = "1")))
+  if (is.na(n) || n < 1L) n <- 1L
   max(1L, min(n, length(METHOD_ORDER)))
 }
 
@@ -223,7 +220,7 @@ silk_method_cores <- function() {
 # Each stochastic method seeds itself from seed_base, so parallel results are
 # identical to sequential; only wall-clock time changes.
 # Restrict to a method subset when SILK_ONLY_METHODS is set (comma-separated,
-# matched against METHOD_ORDER). This lets the cluster add new methods to an
+# matched against METHOD_ORDER). This adds new methods to an
 # existing run, or finish missing cells, without recomputing valid results.
 methods_to_run <- function() {
   only <- Sys.getenv("SILK_ONLY_METHODS", unset = "")
