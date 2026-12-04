@@ -35,3 +35,7 @@ benchmark/results/macs/macs_predictions.csv
 benchmark/results/macs/macs_profile_diagnostics.csv
 benchmark/results/macs/figures/
 benchmark/results/*.log
+
+# Local session files and stray plot output (can hold local paths)
+.claude/
+Rplots.pdf
