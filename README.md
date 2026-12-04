@@ -26,6 +26,17 @@ No error distribution has to be specified, only a range of plausible shifts.
 remotes::install_git("https://github.com/mehrdadmhmdi/DReg")
 ```
 
+DReg needs R 3.5.0 or later. The install also brings in any of these
+packages that are missing:
+
+- `ggplot2` (3.4.0 or later), for the plots, along with its own dependencies
+- `rlang`
+- `survival`, for the Cox models (normally already included with R)
+
+It also uses `stats`, `utils`, `graphics`, `grDevices`, `grid` and `parallel`,
+which come with every R installation. `testthat`, `withr` and `pkgload` are
+needed only to run the package tests.
+
 ## Toy example
 
 ```r
