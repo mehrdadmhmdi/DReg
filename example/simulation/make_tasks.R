@@ -54,7 +54,7 @@ if (args[1] == "pilot") {
   saveRDS(tasks, args[3]); cat(length(tasks), "tasks\n")
 } else if (args[1] == "table") {
   n <- as.integer(args[2]); k <- as.integer(args[3]); reps <- seq(as.integer(args[4]), as.integer(args[5]))
-  pars <- if (length(args) >= 7) readRDS(args[7]) else list()
+  pars <- if (length(args) >= 7) readRDS(args[7]) else list(.reg = list(ridge = 1e-4))   # template ridge used in the study
   tasks <- list()
   for (r in reps) for (si in seq_along(SCENARIOS)) {
     s <- SCENARIOS[si]
