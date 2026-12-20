@@ -205,7 +205,10 @@ run_replicate <- function(scenario, rep, n_train = 400L, n_test = 1000L, k = 8L,
     for (kt in want) {
       if (inherits(fit, "error")) { rows[[length(rows) + 1L]] <- list(method = kn[[kt]], auc = NA_real_, ibs = NA_real_, seconds = secs, error = substr(conditionMessage(fit), 1L, 200L)); next }
       g <- fit[[kt]]
-      add(kn[[kt]], age_cox(tr, te, g$train$calibrated_age, g$new$calibrated_age),
+      # The Cox model holds the calibrated and the recorded landmark age, so the fit decides how far
+      # to move from the recorded age.
+      add(kn[[kt]], cox_risk(tr, cbind(age = g$train$calibrated_age, recorded = tr$A_obs, tr[, BASE]),
+                             cbind(age = g$new$calibrated_age, recorded = te$A_obs, te[, BASE])),
           list(corr = stats::cor(g$new$calibrated_age, te$A_star), rmse = sqrt(mean((g$new$calibrated_age - te$A_star)^2)),
                rmse_recorded = sqrt(mean((te$A_obs - te$A_star)^2)), sel_family = g$selected$family, sel_bw = g$selected$bw,
                rel_half = g$reliability_half))
