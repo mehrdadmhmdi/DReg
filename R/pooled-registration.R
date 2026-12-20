@@ -74,13 +74,13 @@
 
 # Registration profile of each subject on the shift grid: (subjects x grid), for all
 # visits and for the odd and even visits (in chronological order) separately.
-.pr_losses <- function(cross, Q, age, sid, n_subjects, parity, grid, halves = TRUE) {
+.pr_losses <- function(cross, Q, age, sid, n_subjects, parity, grid, halves = TRUE, penalty = 0) {
   full <- matrix(0, n_subjects, length(grid))
   odd <- even <- if (halves) full else NULL
   f_sid <- factor(sid, levels = seq_len(n_subjects))
   for (g in seq_along(grid)) {
     Fg <- .pr_basis(age - grid[g], knots = attr(Q, "knots"))
-    l <- -2 * rowSums(Fg * cross) + rowSums((Fg %*% Q) * Fg)
+    l <- -2 * rowSums(Fg * cross) + rowSums((Fg %*% Q) * Fg) + penalty * grid[g]^2
     if (halves) {
       o <- as.numeric(rowsum(l * (parity == 1L), f_sid, reorder = TRUE))
       e <- as.numeric(rowsum(l * (parity == 0L), f_sid, reorder = TRUE))
@@ -94,7 +94,7 @@
 
 .pr_argmin <- function(loss, grid) grid[max.col(-loss, ties.method = "first")]
 
-.pr_alternate <- function(K, age, sid, n_subjects, anchor, knots, grid, ridge, max_updates) {
+.pr_alternate <- function(K, age, sid, n_subjects, anchor, knots, grid, ridge, max_updates, penalty = 0) {
   shift <- numeric(n_subjects); best <- Inf; keep <- NULL
   lower <- grid[1L]; upper <- grid[length(grid)]
   for (it in 0:max_updates) {
@@ -105,7 +105,7 @@
     }
     if (it == max_updates) break
     Q <- fit$Q; attr(Q, "knots") <- knots
-    loss <- .pr_losses(fit$cross, Q, age, sid, n_subjects, NULL, grid, halves = FALSE)$full
+    loss <- .pr_losses(fit$cross, Q, age, sid, n_subjects, NULL, grid, halves = FALSE, penalty = penalty)$full
     nxt <- .pr_project(.pr_argmin(loss, grid), anchor, lower, upper)
     if (max(abs(nxt - shift)) < 1e-7) break
     shift <- nxt
@@ -133,6 +133,8 @@
 #'   `knot_step` over the range of shifted visit ages.
 #' @param ridge Ridge penalty per observation.
 #' @param max_updates Maximum number of alternating updates.
+#' @param shift_penalty Candidate ridge penalties on the shift, per visit. With more than one
+#'   value the penalty is chosen together with the kernel by split-half reliability.
 #' @param covariates Subject-level columns on which the markers are residualized.
 #' @param anchor Subject-level columns in the moment anchor (an intercept is added).
 #' @param biomarkers Biomarker columns of `visits` (default: all columns named `B<k>`).
@@ -146,7 +148,7 @@ dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visi
                                  kernel = "gaussian", families = c("joint", "anova"),
                                  bw_multipliers = c(1, 0.5, 0.25),
                                  shift_range = c(-4, 4), shift_step = 0.2,
-                                 knots = NULL, knot_step = 2, ridge = 1e-3, max_updates = 25L,
+                                 knots = NULL, knot_step = 2, ridge = 1e-3, max_updates = 25L, shift_penalty = 0,
                                  covariates = c("X1", "X2", "X3", "X4", "X3_sq"), anchor = "X1",
                                  biomarkers = NULL, id = "id", landmark_age = "A_obs",
                                  visit_age = "A_obs_il", n_folds = 5L, fold_id = NULL, seed = NULL) {
@@ -195,8 +197,8 @@ dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visi
   subs <- .pr_subsets(p)
   all_subsets <- subs$anova
   which_family <- list(joint = length(all_subsets), anova = seq_along(all_subsets))
-  cand <- expand.grid(bw = bw_multipliers, family = families, kernel = kernel, stringsAsFactors = FALSE)
-  cand <- cand[, c("kernel", "family", "bw")]
+  cand <- expand.grid(bw = bw_multipliers, family = families, penalty = shift_penalty, kernel = kernel, stringsAsFactors = FALSE)
+  cand <- cand[, c("kernel", "family", "bw", "penalty")]
   n_cand <- nrow(cand)
   e_full <- e_odd <- e_even <- matrix(NA_real_, n_all, n_cand)
   iters <- integer(n_cand)
@@ -223,7 +225,7 @@ dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visi
     fits <- vector("list", n_cand)
     for (c in seq_len(n_cand)) {
       K <- .pr_gram(dist_t, which_family[[cand$family[c]]], h, cand$bw[c], cand$kernel[c])
-      fits[[c]] <- .pr_alternate(K, age_t, sid_t, length(t_sub), Ha[t_sub, , drop = FALSE], knots, grid, ridge, max_updates)
+      fits[[c]] <- .pr_alternate(K, age_t, sid_t, length(t_sub), Ha[t_sub, , drop = FALSE], knots, grid, ridge, max_updates, cand$penalty[c])
       iters[c] <- fits[[c]]$iterations
     }
     rm(dist_t, K)
@@ -234,7 +236,7 @@ dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visi
       sid_v <- match(sid[in_v], ch)
       for (c in seq_len(n_cand)) {
         Kv <- .pr_gram(dist_v, which_family[[cand$family[c]]], h, cand$bw[c], cand$kernel[c])
-        L <- .pr_losses(Kv %*% fits[[c]]$A, fits[[c]]$Q, age[in_v], sid_v, length(ch), parity[in_v], grid)
+        L <- .pr_losses(Kv %*% fits[[c]]$A, fits[[c]]$Q, age[in_v], sid_v, length(ch), parity[in_v], grid, penalty = cand$penalty[c])
         e_full[ch, c] <- .pr_argmin(L$full, grid)
         e_odd[ch, c] <- .pr_argmin(L$odd, grid)
         e_even[ch, c] <- .pr_argmin(L$even, grid)
@@ -247,14 +249,14 @@ dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visi
     r <- suppressWarnings(stats::cor(e_odd[tr, c], e_even[tr, c], method = "spearman"))
     if (is.finite(r)) r else 0
   }, 0)
-  label <- paste(cand$family, cand$bw)
+  label <- if (length(shift_penalty) > 1L) paste(cand$family, cand$bw, cand$penalty) else paste(cand$family, cand$bw)
   out <- lapply(kernel, function(kt) {
     idx <- which(cand$kernel == kt)
     sel <- idx[which.max(rel[idx])]
-    dflt <- idx[cand$family[idx] == "joint" & cand$bw[idx] == 1][1L]
+    dflt <- idx[cand$family[idx] == "joint" & cand$bw[idx] == 1 & cand$penalty[idx] == shift_penalty[1L]][1L]
     obs <- S[[landmark_age]]
     res <- list(kernel = kt,
-                selected = list(family = cand$family[sel], bw = cand$bw[sel]),
+                selected = list(family = cand$family[sel], bw = cand$bw[sel], penalty = cand$penalty[sel]),
                 reliability = stats::setNames(rel[idx], label[idx]),
                 reliability_half = rel[sel],
                 reliability_full = max(0, 2 * rel[sel] / (1 + rel[sel])),
