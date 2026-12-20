@@ -199,7 +199,8 @@ run_replicate <- function(scenario, rep, n_train = 400L, n_test = 1000L, k = 8L,
     t0 <- proc.time()[["elapsed"]]
     args <- utils::modifyList(list(subjects = tr, visits = vtr, new_subjects = te, new_visits = vte, kernel = want,
                                    shift_range = c(-8, 8), shift_step = 0.25, seed = seed + 31L), reg)
-    if (is.null(args$knots)) args$knots <- seq(floor(stats::quantile(V$A_obs_il, 0.01)), ceiling(stats::quantile(V$A_obs_il, 0.99)), by = 2)
+    if (is.null(args$knots)) args$knots <- seq(floor(stats::quantile(V$A_obs_il, 0.01)), ceiling(stats::quantile(V$A_obs_il, 0.99)),
+                                               by = if (is.null(args$knot_step)) 2 else args$knot_step)
     fit <- tryCatch(do.call(dreg_pooled_register, args), error = function(e) e)
     secs <- round((proc.time()[["elapsed"]] - t0) / length(want), 1)
     for (kt in want) {

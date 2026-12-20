@@ -40,6 +40,15 @@ if (args[1] == "pilot") {
           grid_tasks("C", "sparse", list(), reps, fixed = fx("sparse")),
           grid_tasks("C", "irregular_missing", list(missing_rate = c(0.1, 0.25, 0.4)), reps, fixed = fx("irregular_missing")),
           grid_tasks("C", "heavy_markers", list(marker_df = c(2.5, 3, 5)), reps, fixed = fx("heavy_markers"))),
+    T = {  # template tuning: knot spacing and ridge
+      tk <- list()
+      for (ks in c(1, 2, 3)) for (rg in c(1e-4, 1e-3, 1e-2)) for (s in c("scale_corr", "skewness", "mean_shape")) {
+        z <- grid_tasks(sprintf("T_ks%g_rg%g", ks, rg), s, list(), reps, methods = c("DReg.Gaussian", "Recorded Cox", "Oracle Cox"),
+                        fixed = fx(s), reg = list(knot_step = ks, ridge = rg))
+        for (i in seq_along(z)) z[[i]]$config <- sprintf("knot_step=%g;ridge=%g", ks, rg)
+        tk <- c(tk, z)
+      }
+      tk },
     stop("unknown stage"))
   saveRDS(tasks, args[3]); cat(length(tasks), "tasks\n")
 } else if (args[1] == "table") {
