@@ -12,6 +12,7 @@
 dreg_scenarios <- function() {
   base <- list(
     mean_type = "none", mean_amp = 0,            # "none", "monotone" or "peaked"
+    mean_width = 1,                              # multiplies the age scale of the mean curves
     sigma_bio = 1,                               # innovation scale
     scale_kappa = 0, scale_width = 4, scale_markers = c(1L, 2L),
     corr_kappa = 0, corr_width = 3,              # correlation of markers 3 and 4
@@ -21,8 +22,8 @@ dreg_scenarios <- function() {
     visit_factor = 1, irregular = FALSE, missing_rate = 0,
     weak_marker = 4L)
   set <- function(...) utils::modifyList(base, list(...))
-  reference <- set(mean_type = "monotone", mean_amp = 0.3, scale_kappa = 0.8, scale_markers = 1L,
-                   corr_kappa = 0.8, skew_kappa = 0.9, skew_markers = 2L)
+  reference <- set(mean_type = "monotone", mean_amp = 0.1, scale_kappa = 1.2, scale_markers = 1L,
+                   corr_kappa = 0.95, skew_kappa = 0.9, skew_markers = 2L)
   ref <- function(...) utils::modifyList(reference, list(...))
   list(
     monotone_mean   = set(mean_type = "monotone", mean_amp = 1),
@@ -55,10 +56,11 @@ dreg_scenarios <- function() {
 
 .sim_marker_means <- function(a, par) {
   if (par$mean_type == "monotone") {
-    g <- cbind(2.2 * tanh((a - 28) / 2.5), -1.8 * tanh((a - 29) / 2),
-               1.5 * tanh((a - 26) / 3), -1.2 * tanh((a - 27) / 3))
+    w <- par$mean_width
+    g <- cbind(2.2 * tanh((a - 28) / (2.5 * w)), -1.8 * tanh((a - 29) / (2 * w)),
+               1.5 * tanh((a - 26) / (3 * w)), -1.2 * tanh((a - 27) / (3 * w)))
   } else if (par$mean_type == "peaked") {
-    c0 <- c(2.2, -1.8, 1.5, 1.2); w <- c(2, 2.5, 1.5, 3)
+    c0 <- c(2.2, -1.8, 1.5, 1.2); w <- c(2, 2.5, 1.5, 3) * par$mean_width
     g <- vapply(1:4, function(r) c0[r] * (2 * exp(-(a - 28)^2 / (2 * w[r]^2)) - 1), numeric(length(a)))
   } else {
     g <- matrix(0, length(a), 4L)
