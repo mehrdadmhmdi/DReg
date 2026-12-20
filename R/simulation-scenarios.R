@@ -27,19 +27,19 @@ dreg_scenarios <- function() {
   ref <- function(...) utils::modifyList(reference, list(...))
   list(
     monotone_mean   = set(mean_type = "monotone", mean_amp = 1),
-    peaked_mean     = set(mean_type = "peaked", mean_amp = 1),
-    scale_corr      = set(scale_kappa = 0.8, corr_kappa = 0.8),
-    skewness        = set(skew_kappa = 0.9, skew_markers = 1:4),
+    peaked_mean     = set(mean_type = "peaked", mean_amp = 1, mean_width = 0.5, sigma_bio = 1.5),
+    scale_corr      = set(scale_kappa = 0.8, scale_width = 2, corr_kappa = 0.95, corr_width = 2),
+    skewness        = set(skew_kappa = 1, skew_center = 26, skew_width = 2, skew_markers = 1:4),
     mean_shape      = reference,
     no_signal       = set(),
     no_error        = ref(eps_type = "none", eps_sd = 0),
-    moderate_error  = ref(eps_sd = 1.5),
-    asymmetric_error = ref(eps_type = "asymmetric"),
-    heavy_error     = ref(eps_type = "t"),
+    moderate_error  = ref(eps_sd = 2),
+    asymmetric_error = ref(eps_type = "asymmetric", eps_shape = 2),
+    heavy_error     = ref(eps_type = "t", eps_df = 3),
     biased_shift    = ref(eps_mean = 4),
     sparse          = ref(visit_factor = 0.5),
-    irregular_missing = ref(irregular = TRUE, missing_rate = 0.25),
-    heavy_markers   = ref(marker_df = 3)
+    irregular_missing = ref(irregular = TRUE, missing_rate = 0.4),
+    heavy_markers   = ref(marker_df = 2.5)
   )
 }
 

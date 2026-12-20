@@ -117,10 +117,11 @@ mmlm_risk <- function(tr, vtr, te, vte, markers) {
 # on a clock on which every landmark is at JM_CLOCK.
 jm_risk <- function(tr, vtr, te, vte, markers, n_iter = 1000L, n_burnin = 500L, n_samples = 200L, chunk = 50L) {
   suppressPackageStartupMessages(library(JMbayes2))
-  clock <- function(v, s) { v$time <- v$A_obs_il - s$A_obs[match(v$id, s$id)] + JM_CLOCK; v$A_obs <- s$A_obs[match(v$id, s$id)]; v }
+  a0 <- mean(tr$A_obs)                                     # recorded age enters centred, for a stable sampler
+  clock <- function(v, s) { v$time <- v$A_obs_il - s$A_obs[match(v$id, s$id)] + JM_CLOCK; v$A_obs <- s$A_obs[match(v$id, s$id)] - a0; v }
   vtr <- clock(vtr, tr); vte <- clock(vte, te)
   vtr$id <- factor(vtr$id)
-  ev <- data.frame(id = factor(tr$id, levels = levels(vtr$id)), Y_obs = JM_CLOCK + tr$U, status = tr$delta, A_obs = tr$A_obs, tr[, BASE])
+  ev <- data.frame(id = factor(tr$id, levels = levels(vtr$id)), Y_obs = JM_CLOCK + tr$U, status = tr$delta, A_obs = tr$A_obs - a0, tr[, BASE])
   ctrl <- lmeControl(maxIter = 100, msMaxIter = 100, niterEM = 50, returnObject = TRUE)
   lmes <- lapply(markers, function(mk) {
     f <- stats::as.formula(paste(mk, "~ time + A_obs + X1 + X2 + X3 + X4 + X3_sq"))
