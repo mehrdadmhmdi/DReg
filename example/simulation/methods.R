@@ -175,7 +175,7 @@ deepsurv_risk <- function(tr, x, seed) {
 
 ALL_METHODS <- c("DReg.Gaussian", "DReg.Laplace", "DReg.Matern", "Recorded Cox", "Oracle Cox", "MMLM full", "MMLM.mis",
                  "JM full", "JM.mis", "Forest", "DeepSurv", "Rec. Beran", "Orc. Beran")
-FAST_METHODS <- c("DReg.Gaussian", "Recorded Cox", "Oracle Cox", "MMLM full", "Forest")
+FAST_METHODS <- c("DReg.Gaussian", "Recorded Cox", "Oracle Cox", "MMLM full", "JM full", "Forest")
 
 # One replicate: simulate, fit every requested procedure, score on the test sample.
 run_replicate <- function(scenario, rep, n_train = 400L, n_test = 1000L, k = 8L, params = NULL, methods = ALL_METHODS,
