@@ -9,6 +9,7 @@ source(file.path(here, "methods.R"))
 tasks <- readRDS(args[1]); out <- args[2]; w <- as.integer(args[3]); W <- as.integer(args[4])
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 if (length(args) >= 5) { con <- file(args[5], open = "at"); sink(con); sink(con, type = "message") }
+setwd(tempdir())                       # DeepSurv writes checkpoint files to the working directory
 mine <- which((seq_along(tasks) - 1L) %% W == w)
 for (i in mine) {
   tk <- tasks[[i]]; f <- file.path(out, paste0(tk$label, ".csv"))

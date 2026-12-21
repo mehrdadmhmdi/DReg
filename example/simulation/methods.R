@@ -38,6 +38,11 @@ cox_risk <- function(tr, xtr, xte) {
   x <- standardize(xtr, xte)
   if (!ncol(x$tr)) return(km_risk(tr, nrow(xte)))
   fit <- coxph(Surv(U, delta) ~ ., data = cbind(tr[, c("U", "delta")], x$tr), ties = "breslow")
+  if (anyNA(stats::coef(fit))) {                           # collinear columns: refit without them
+    x$tr <- x$tr[, !is.na(stats::coef(fit)), drop = FALSE]; x$te <- x$te[, names(x$tr), drop = FALSE]
+    if (!ncol(x$tr)) return(km_risk(tr, nrow(xte)))
+    fit <- coxph(Surv(U, delta) ~ ., data = cbind(tr[, c("U", "delta")], x$tr), ties = "breslow")
+  }
   lp <- as.numeric(predict(fit, newdata = x$te, type = "lp", reference = "zero"))
   bh <- basehaz(fit, centered = FALSE)
   1 - exp(-outer(exp(lp), step_eval(bh$time, bh$hazard, HORIZONS)))
@@ -126,8 +131,10 @@ jm_risk <- function(tr, vtr, te, vte, markers, n_iter = 1000L, n_burnin = 500L, 
   lmes <- lapply(markers, function(mk) {
     f <- stats::as.formula(paste(mk, "~ time + A_obs + X1 + X2 + X3 + X4 + X3_sq"))
     d <- vtr[is.finite(vtr[[mk]]), , drop = FALSE]
+    # fallbacks: uncorrelated random intercept and slope, then (several markers only) a random intercept
     tryCatch(suppressWarnings(lme(f, random = ~ time | id, data = d, control = ctrl)),
-             error = function(e) suppressWarnings(lme(f, random = ~ 1 | id, data = d, control = ctrl)))
+             error = function(e) tryCatch(suppressWarnings(lme(f, random = list(id = pdDiag(~ time)), data = d, control = ctrl)),
+                                          error = function(e) suppressWarnings(lme(f, random = ~ 1 | id, data = d, control = ctrl))))
   })
   cox <- coxph(Surv(Y_obs, status) ~ A_obs + X1 + X2 + X3 + X4 + X3_sq, data = ev, x = TRUE)
   fit <- jm(cox, lmes, time_var = "time", n_chains = 1L, n_iter = n_iter, n_burnin = n_burnin)
