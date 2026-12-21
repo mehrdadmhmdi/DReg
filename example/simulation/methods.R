@@ -222,6 +222,16 @@ run_replicate <- function(scenario, rep, n_train = 400L, n_test = 1000L, k = 8L,
                rmse_recorded = sqrt(mean((te$A_obs - te$A_star)^2)), sel_family = g$selected$family, sel_bw = g$selected$bw,
                rel_half = g$reliability_half))
       rows[[length(rows)]]$seconds <- secs
+      # Optional: every candidate kernel held fixed, to show what the split-half selection changes.
+      if (paste0(kn[[kt]], ".candidates") %in% methods) for (lb in colnames(g$new_candidates)) {
+        ca_tr <- tr$A_obs - g$train_candidates[, lb]; ca_te <- te$A_obs - g$new_candidates[, lb]
+        fb <- strsplit(lb, " ", fixed = TRUE)[[1L]]
+        add(paste0(kn[[kt]], "|", lb), cox_risk(tr, cbind(age = ca_tr, recorded = tr$A_obs, tr[, BASE]),
+                                                cbind(age = ca_te, recorded = te$A_obs, te[, BASE])),
+            list(corr = stats::cor(ca_te, te$A_star), rmse = sqrt(mean((ca_te - te$A_star)^2)),
+                 rmse_recorded = sqrt(mean((te$A_obs - te$A_star)^2)), sel_family = fb[1L], sel_bw = as.numeric(fb[2L]),
+                 rel_half = g$reliability[[lb]]))
+      }
     }
   }
   if ("Recorded Cox" %in% methods) add("Recorded Cox", age_cox(tr, te, tr$A_obs, te$A_obs))
