@@ -175,8 +175,20 @@ deepsurv_risk <- function(tr, x, seed) {
   fit <- survivalmodels::deepsurv(Surv(time, status) ~ ., data = data.frame(time = tr$U, status = tr$delta, x$tr), frac = 0.20,
                                   num_nodes = c(32L, 16L), dropout = 0.10, early_stopping = TRUE, best_weights = TRUE,
                                   patience = 10L, epochs = 80L, batch_size = 128L, device = "cpu", num_workers = 0L, verbose = FALSE)
-  surv <- as.matrix(predict(fit, newdata = x$te, type = "survival"))
-  if (nrow(surv) != nrow(x$te) && ncol(surv) == nrow(x$te)) surv <- t(surv)
+  pred <- function(newx) {
+    s <- as.matrix(predict(fit, newdata = newx, type = "survival"))
+    if (nrow(s) != nrow(newx) && ncol(s) == nrow(newx)) s <- t(s)
+    s
+  }
+  surv <- tryCatch(pred(x$te), error = function(e) NULL)
+  # Fallback, used only when the prediction is not finite: a test subject whose features lie far outside
+  # the training range (for example a slope from two nearly simultaneous visits) can overflow the network's
+  # exponential. Predict again with the test features clipped to the training range.
+  if (is.null(surv) || !all(is.finite(surv))) {
+    lo <- vapply(x$tr, min, 0); hi <- vapply(x$tr, max, 0)
+    xc <- as.data.frame(mapply(function(v, a, b) pmin(pmax(v, a), b), x$te, lo, hi, SIMPLIFY = FALSE))
+    surv <- pred(xc)
+  }
   tt <- suppressWarnings(as.numeric(colnames(surv)))
   t(apply(surv, 1L, function(sv) 1 - step_eval(tt, sv, HORIZONS, before = 1)))
 }
