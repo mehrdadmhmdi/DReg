@@ -131,6 +131,7 @@
 #' @param shift_range,shift_step Candidate shift grid.
 #' @param knots Age knots of the template basis. By default equally spaced with step
 #'   `knot_step` over the range of shifted visit ages.
+#' @param knot_step Spacing of the default knots, in years.
 #' @param ridge Ridge penalty per observation.
 #' @param max_updates Maximum number of alternating updates.
 #' @param shift_penalty Candidate ridge penalties on the shift, per visit. With more than one
@@ -143,6 +144,16 @@
 #' @return A list with one element per kernel. Each holds the selected candidate, the
 #'   split-half reliabilities, the shifts and calibrated landmark ages of the training
 #'   subjects (cross-fitted) and of the new subjects, and the shifts under every candidate.
+#' @examples
+#' \donttest{
+#' train <- dreg_simulate_scenario(150, "skewness", seed = 1)
+#' test <- dreg_simulate_scenario(50, "skewness", seed = 2)
+#' reg <- dreg_pooled_register(train$subjects, train$visits, test$subjects, test$visits,
+#'                             shift_range = c(-8, 8), shift_step = 0.25, seed = 1)
+#' reg$gaussian$selected
+#' head(reg$gaussian$new)
+#' }
+#' @md
 #' @export
 dreg_pooled_register <- function(subjects, visits, new_subjects = NULL, new_visits = NULL,
                                  kernel = "gaussian", families = c("joint", "anova"),

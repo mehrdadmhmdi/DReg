@@ -1,7 +1,10 @@
 # MACS PDS Real-Data Application
 
-This folder contains a real-data application of the SILK method to the
+This folder contains a real-data application of the DReg method to the
 **Multicenter AIDS Cohort Study (MACS) Public Data Set (PDS)**.
+
+Method IDs in the code and result files keep the earlier name `SILK-Cox`; tables and figures show
+`DReg.Gaussian`.
 
 ## Study Overview
 
@@ -10,7 +13,7 @@ The goal is to predict progression to AIDS from multivariate longitudinal
 immunologic trajectories when the true time of HIV infection is only known to
 lie between the last negative and first positive test.
 
-The primary model, **SILK-Cox (Gaussian)**, nonparametrically registers the
+The primary model, **DReg-Cox (Gaussian)**, nonparametrically registers the
 longitudinal histories to a common disease clock and uses the calibrated stage
 in a residual-time Cox model.
 
@@ -56,15 +59,17 @@ in a residual-time Cox model.
 
 ## Analysis (`analysis/`)
 
-Three scripts define the final analysis pipeline. They resolve paths relative to
+These scripts define the final analysis pipeline. They resolve paths relative to
 the script location, so they can be run from the package root or from
 `analysis/`.
 
 | Script | Purpose |
 |--------|---------|
-| `00_setup.R` | Load SILK package, configure options, define column mappings |
+| `00_setup.R` | Load the DReg package, configure options, define column mappings |
 | `01_analysis.R` | Subject-level 5-fold cross-validated prediction for all prespecified methods |
 | `02_results.R` | Landmark-specific IPCW metrics, complete comparator tables, and figures |
+| `03_covariate_sensitivity.R` | Matched recorded-age and calibrated-age Cox models with reduced covariate sets |
+| `make_macs_figures.py` | Manuscript versions of the figures |
 
 ### Running
 
@@ -73,8 +78,8 @@ source("example/real_datasets/MACS/analysis/01_analysis.R")
 source("example/real_datasets/MACS/analysis/02_results.R")
 ```
 
-The setup script loads the local SILK checkout through `pkgload::load_all()`.
-SILK uses the Gaussian biomarker kernel with a median-distance bandwidth and a
+The setup script loads the installed DReg package. Set `MACS_USE_SOURCE=1` to load this checkout
+through `pkgload::load_all()` instead. DReg uses the Gaussian biomarker kernel with a median-distance bandwidth and a
 prespecified candidate registration range of `[-4, 4]` years. The shift is a
 registration score; it is not treated as an observed infection-time error.
 
@@ -87,7 +92,7 @@ final prediction file if any method fails.
 
 ### Methods compared
 
-1. **SILK-Cox (Gaussian)** (`SILK-Cox`) — the SILK package end to end:
+1. **DReg-Cox (Gaussian)** (`SILK-Cox`) — the DReg package end to end:
    nonparametric multivariate registration of CD4, CD4%, and CD8 histories
    (`dreg_register`), then the package's residual-time Cox layer on
    the calibrated state `g(stage, X1, X2, current B1, B2, B3)` via
@@ -103,13 +108,13 @@ final prediction file if any method fails.
    the same residual-time Cox layer on the recorded clock.
 4. **Recorded-clock Cox (same features)** (`Cox-Recorded-SameFeature`,
    optional; run via `MACS_METHODS`) — the single-channel ablation that
-   shares SILK's full predictor map and differs only in the stage
+   shares DReg's full predictor map and differs only in the stage
    coordinate.
 
-The primary scientific contrasts are SILK-Cox versus the time-only
+The primary scientific contrasts are DReg-Cox versus the time-only
 Recorded-clock Cox (what calibration plus biomarker history buys over the
-error-prone clock) and SILK-Cox versus MMLM-Cox (principled calibration
-versus parametric smoothing). All arms share the SILK package's
+error-prone clock) and DReg-Cox versus MMLM-Cox (principled calibration
+versus parametric smoothing). All arms share the DReg package's
 residual-time Cox layer (`fit_residual_cox`) and feature builder
 (`dreg_features`); no survival-layer code is duplicated in this
 folder.
@@ -130,9 +135,9 @@ each landmark.
 ### Outputs
 
 `macs_comparator_table.csv` contains the complete method comparison.
-`macs_primary_silk_comparison.csv` gives the prespecified SILK-Cox versus
+`macs_primary_silk_comparison.csv` gives the prespecified DReg-Cox versus
 time-only Recorded-clock Cox contrast, and `macs_silk_vs_mmlm.csv` the
-SILK-Cox versus MMLM-Cox contrast; positive AUC and Brier gains favor SILK.
+DReg-Cox versus MMLM-Cox contrast; positive AUC and Brier gains favor DReg.
 `macs_profile_gap_summary.csv` summarizes the registration diagnostics.
 
 Figures are written to `analysis/figures/` under the names the manuscript
@@ -143,12 +148,12 @@ includes, in both `.png` and `.pdf`:
 | `macs_auc_by_horizon` | IPCW time-dependent AUC by horizon, faceted by landmark |
 | `macs_brier_by_horizon` | IPCW Brier score by horizon, faceted by landmark |
 | `macs_calibration` | IPCW calibration at the 5-year horizon by landmark |
-| `macs_km_risk_strata` | AIDS-free survival by SILK-Cox risk tertile |
+| `macs_km_risk_strata` | AIDS-free survival by DReg-Cox risk tertile |
 | `macs_registration_diagnostics` | Held-out shift distribution and alignment gap |
 
 The AUC and Brier figures show the three primary arms; the same-feature
 ablation is retained in every results CSV and reported in the supplement.
-Figures use Illini Orange (`#FF5F05`) for SILK-Cox and Illini Blue
+Figures use Illini Orange (`#FF5F05`) for DReg-Cox and Illini Blue
 (`#13294B`) for the MMLM-Cox comparator. Metrics are not averaged across
 landmark-horizon cells in the figures because those cells represent different
 risk sets and prediction tasks.
@@ -166,7 +171,7 @@ risk sets and prediction tasks.
 
 ## Citation
 
-If you use this data application, please cite both the SILK method and the
+If you use this data application, please cite both the DReg method and the
 MACS PDS:
 
 > Jacobson LP, et al. "The Multicenter AIDS Cohort Study (MACS) Public

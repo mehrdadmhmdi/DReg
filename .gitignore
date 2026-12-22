@@ -1,11 +1,6 @@
 example/results/
-!example/sim codes/
-example/sim codes/*
-!example/sim codes/R/
-example/sim codes/R/*
-!example/sim codes/R/*.R
-!example/sim codes/*.R
-!example/sim codes/README.md
+# Earlier simulation study, kept locally (superseded by example/simulation/)
+example/sim codes/
 example/real_datasets/MWCCS
 example/real_datasets/WIHS
 git/
@@ -28,7 +23,11 @@ example/real_datasets/MACS/analysis/figures/
 *.RData
 *.Rhistory
 
-# Local session files and stray plot output (can hold local paths)
+# Local session files, launchers and stray output (can hold local paths)
+push_new.cmd
+*.cmd
+*.pt
+*conflicted copy*
 .claude/
 Rplots.pdf
 

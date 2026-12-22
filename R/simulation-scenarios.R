@@ -8,6 +8,9 @@
 #' biomarkers, how the origin error is drawn and how the visits are observed.
 #'
 #' @return A named list of parameter lists.
+#' @examples
+#' names(dreg_scenarios())
+#' @md
 #' @export
 dreg_scenarios <- function() {
   base <- list(
@@ -102,6 +105,10 @@ dreg_scenarios <- function() {
 #' @param params Optional named list overriding scenario parameters.
 #' @param span Years of history before the landmark.
 #' @return A list with `subjects`, `visits` and the parameter list `params`.
+#' @examples
+#' dat <- dreg_simulate_scenario(100, "mean_shape", seed = 1)
+#' head(dat$visits)
+#' @md
 #' @export
 dreg_simulate_scenario <- function(n, scenario, k = 8L, seed = NULL, params = NULL, span = 6) {
   if (!is.null(seed)) set.seed(seed)

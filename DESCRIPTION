@@ -1,15 +1,16 @@
 Package: DReg
 Type: Package
 Title: Distributional Registration for Survival Prediction Under Origin-Time Error
-Version: 0.3.0
+Version: 0.4.0
 Authors@R: person("Mehrdad", "Mohammadi", email = "mohammadi.mehrdad93@gmail.com", role = c("aut", "cre"))
 Description: Absolute risk prediction when the recorded origin of a disease
     process (for example seroconversion age) carries subject-specific error.
     Each subject's origin shift is estimated by registering the subject's
     biomarker history to a conditional kernel mean embedding template, using
     the exact loss of a characteristic Gaussian, Laplace, or Matern-3/2
-    biomarker kernel with cross-fitting. A Cox model on the calibrated
-    landmark age then gives absolute risks. Includes censoring-aware
+    biomarker kernel with cross-fitting. The biomarker kernel can be chosen
+    by split-half reliability, without event outcomes. A Cox model on the
+    calibrated landmark age then gives absolute risks. Includes censoring-aware
     evaluation (IPCW AUC, Brier score, calibration), diagnostic plots, and a
     simulator for toy examples.
 License: MIT + file LICENSE

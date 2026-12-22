@@ -318,7 +318,7 @@ method_colors <- c(
   "Recorded-clock Cox"                 = "grey50",
   "Recorded-clock Cox (same features)" = "grey70",
   "MMLM"                               = UIUC_BLUE,
-  "Embedding-Cox (Gaussian)"           = UIUC_ORANGE
+  "DReg.Gaussian"           = UIUC_ORANGE
 )
 method_colors <- method_colors[intersect(names(method_colors), as.character(unique(metrics_figure$method_label)))]
 landmark_facets <- length(unique(metrics_figure$landmark_set)) > 1L
@@ -329,7 +329,9 @@ landmark_labels <- c(
 )
 
 # ── 5. Figure 1: AUC by horizon ─────────────────────────────────────────────
-p1 <- ggplot(metrics_figure, aes(x = horizon, y = auc_pooled,
+# Fold-averaged AUC: pooling predictions across fold-specific models mixes
+# their baseline risk levels, which run opposite to the fold event rates.
+p1 <- ggplot(metrics_figure, aes(x = horizon, y = auc_mean,
                            color = method_label, shape = method_label)) +
   geom_line(linewidth = 1) +
   geom_point(size = 3) +
@@ -422,23 +424,27 @@ if (is.finite(calibration_horizon)) {
   )
   cal_axis_max <- max(cal_sub$mean_pred, cal_sub$obs_rate, 0, na.rm = TRUE)
   cal_axis_max <- min(1, max(0.05, 1.05 * cal_axis_max))
+  # The one- and two-year landmarks have no observed or predicted risk above
+  # 0.5, so their y-axes stop there; geom_blank sets each panel's range.
+  cal_y_range <- data.frame(landmark_set = rep(sort(unique(cal_sub$landmark_set)), each = 2))
+  cal_y_range$obs_rate <- ifelse(cal_y_range$landmark_set %in% c("fixed_1y", "fixed_2y"),
+                                 c(0, 0.5), c(0, cal_axis_max))
 
   p3 <- ggplot(cal_sub, aes(x = mean_pred, y = obs_rate,
                               color = method_label, shape = method_label)) +
     geom_abline(slope=1, intercept=0, linetype="dashed", color="grey40") +
+    geom_blank(data = cal_y_range, aes(x = 0, y = obs_rate), inherit.aes = FALSE) +
     geom_point(size = 2.5) + geom_line(linewidth = 0.8) +
     scale_color_manual(values = method_colors) +
     scale_x_continuous(limits = c(0, cal_axis_max)) +
-    scale_y_continuous(limits = c(0, cal_axis_max)) +
-    coord_equal() +
     labs(x = "Predicted risk", y = "Observed risk (IPCW)",
-         color = "Method", shape = "Method",
+         color = NULL, shape = NULL,
          title = paste0(calibration_horizon,
                         "-Year Risk Calibration by Landmark")) +
     theme_minimal(base_size = 14) +
     theme(legend.position = "bottom")
   if (length(unique(cal_sub$landmark_set)) > 1L) {
-    p3 <- p3 + facet_wrap(~ landmark_set, ncol = 2,
+    p3 <- p3 + facet_wrap(~ landmark_set, ncol = 2, scales = "free_y",
                           labeller = as_labeller(landmark_labels))
   }
 
@@ -476,7 +482,7 @@ if (nrow(silk_pred) > 30) {
          lty = c("dotted", "dashed", "solid"), lwd = c(1.5, 1.8, 2.2),
          xlab = "Time from landmark (years)",
          ylab = "AIDS-free survival probability",
-         main = "AIDS-Free Survival by Embedding-Cox Risk Group",
+         main = "AIDS-Free Survival by DReg Risk Group",
          xlim = c(0, min(10, max(km_data$U))))
     legend("bottomleft", legend = levels(km_data$risk_group),
            col = rep(UIUC_BLUE, 3), lty = c("dotted", "dashed", "solid"),

@@ -148,14 +148,16 @@ step_eval <- function(times, values, grid) {
   grid <- as.numeric(grid)
   keep <- is.finite(times) & is.finite(values)
   if (!any(keep)) return(rep(0, length(grid)))
-  z <- data.frame(time = c(0, times[keep]), value = c(0, values[keep]))
-  z <- z[order(z$time), , drop = FALSE]
-  z <- z[!duplicated(z$time, fromLast = TRUE), , drop = FALSE]
+  # Recorded ages can be negative. Zero is the value before the first
+  # observed time, not a new step at age zero. Ties use the last value.
+  ord <- order(times[keep])
+  knots <- times[keep][ord]
+  heights <- c(0, values[keep][ord])
   out <- rep(0, length(grid))
   valid_grid <- is.finite(grid)
   if (any(valid_grid)) {
-    idx <- findInterval(grid[valid_grid], z$time)
-    out[valid_grid] <- z$value[pmax(idx, 1L)]
+    idx <- findInterval(grid[valid_grid], knots)
+    out[valid_grid] <- heights[idx + 1L]
   }
   out
 }

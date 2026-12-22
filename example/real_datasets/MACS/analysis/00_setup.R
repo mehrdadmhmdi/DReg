@@ -117,7 +117,7 @@ dreg_options(
     "SILK-Cox", "Cox-Recorded", "MMLM-Recorded", "Cox-Recorded-SameFeature"
   ),
   METHOD_LABELS = c(
-    "SILK-Cox"                 = "Embedding-Cox (Gaussian)",
+    "SILK-Cox"                 = "DReg.Gaussian",
     "Cox-Recorded"             = "Recorded-clock Cox",
     "MMLM-Recorded"            = "MMLM",
     "Cox-Recorded-SameFeature" = "Recorded-clock Cox (same features)"

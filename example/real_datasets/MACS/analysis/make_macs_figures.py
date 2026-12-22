@@ -62,14 +62,14 @@ UIUC_BLUE = "#13294B"
 
 # display label -> (color, linestyle, marker)
 STYLE = {
-    "Embedding-Cox (Gaussian)":                (UIUC_ORANGE, "-",  "o"),
+    "DReg.Gaussian":                (UIUC_ORANGE, "-",  "o"),
     "MMLM":                (UIUC_BLUE,   "-.", "^"),
     "Recorded-clock Cox":                 ("#7F7F7F",   (0, (1, 1)), "x"),
     "Recorded-clock Cox (same features)": ("#B0B0B0",   (0, (3, 1)), "s"),
 }
 ORDER = list(STYLE.keys())
 LSMAP = {  # raw method id -> display label
-    "SILK-Cox": "Embedding-Cox (Gaussian)",
+    "SILK-Cox": "DReg.Gaussian",
     "MMLM-Recorded": "MMLM",
     # Primary benchmark: dynamic-prediction Cox using only the recorded time
     # information (with origin error) plus baseline demographics.
