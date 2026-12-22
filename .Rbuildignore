@@ -8,7 +8,7 @@
 ^\.Rhistory$
 ^\.RData$
 ^\.claude$
-^example$
+^examples$
 ^benchmark$
 ^tests$
 ^DReg\.Rcheck$

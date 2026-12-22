@@ -1,17 +1,15 @@
+# Scenarios of the paper's simulation study. Not part of the DReg package; source this file.
+#
 # Scenarios of the simulation study: where the timing signal sits in the biomarker
 # distribution, the kind and size of the origin error, and data problems.
 
-#' Scenario definitions of the simulation study
-#'
-#' Returns the parameter list of each scenario. Every scenario shares the covariate,
-#' hazard and censoring model; the entries below say how latent age enters the four
-#' biomarkers, how the origin error is drawn and how the visits are observed.
-#'
-#' @return A named list of parameter lists.
-#' @examples
-#' names(dreg_scenarios())
-#' @md
-#' @export
+# Scenario definitions of the simulation study
+#
+# Returns the parameter list of each scenario. Every scenario shares the covariate,
+# hazard and censoring model; the entries below say how latent age enters the four
+# biomarkers, how the origin error is drawn and how the visits are observed.
+#
+# @return A named list of parameter lists.
 dreg_scenarios <- function() {
   base <- list(
     mean_type = "none", mean_amp = 0,            # "none", "monotone" or "peaked"
@@ -96,20 +94,15 @@ dreg_scenarios <- function() {
   z
 }
 
-#' Simulate one data set of the simulation study
-#'
-#' @param n Number of subjects.
-#' @param scenario Scenario name (see [dreg_scenarios()]) or a parameter list.
-#' @param k Regular number of visits over the `span` years before the landmark.
-#' @param seed Random seed.
-#' @param params Optional named list overriding scenario parameters.
-#' @param span Years of history before the landmark.
-#' @return A list with `subjects`, `visits` and the parameter list `params`.
-#' @examples
-#' dat <- dreg_simulate_scenario(100, "mean_shape", seed = 1)
-#' head(dat$visits)
-#' @md
-#' @export
+# Simulate one data set of the simulation study
+#
+# @param n Number of subjects.
+# @param scenario Scenario name (see dreg_scenarios()) or a parameter list.
+# @param k Regular number of visits over the `span` years before the landmark.
+# @param seed Random seed.
+# @param params Optional named list overriding scenario parameters.
+# @param span Years of history before the landmark.
+# @return A list with `subjects`, `visits` and the parameter list `params`.
 dreg_simulate_scenario <- function(n, scenario, k = 8L, seed = NULL, params = NULL, span = 6) {
   if (!is.null(seed)) set.seed(seed)
   par <- if (is.list(scenario)) scenario else {

@@ -1,21 +1,21 @@
-example/results/
-# Earlier simulation study, kept locally (superseded by example/simulation/)
-example/sim codes/
-example/real_datasets/MWCCS
-example/real_datasets/WIHS
+examples/results/
+# Earlier simulation study, kept locally (superseded by examples/paper simulations/)
+examples/sim codes/
+examples/real_datasets/MWCCS
+examples/real_datasets/WIHS
 git/
-example/main_simulation/
+examples/main_simulation/
 # MACS real-data analysis
-example/real_datasets/MACS/raw_data/
-example/real_datasets/MACS/sasinp/
-example/real_datasets/MACS/codebook/
-example/real_datasets/MACS/MACS_Anlysis_code_example/
-example/real_datasets/MACS/macs_pds_variable_report.py
-example/real_datasets/MACS/MACS_PDS_Variable_Report.xlsx
-example/real_datasets/MACS/README_SILK_DATA.md
-example/real_datasets/MACS/readme.txt
-example/real_datasets/MACS/analysis/results/
-example/real_datasets/MACS/analysis/figures/
+examples/real_datasets/MACS/raw_data/
+examples/real_datasets/MACS/sasinp/
+examples/real_datasets/MACS/codebook/
+examples/real_datasets/MACS/MACS_Anlysis_code_example/
+examples/real_datasets/MACS/macs_pds_variable_report.py
+examples/real_datasets/MACS/MACS_PDS_Variable_Report.xlsx
+examples/real_datasets/MACS/README_SILK_DATA.md
+examples/real_datasets/MACS/readme.txt
+examples/real_datasets/MACS/analysis/results/
+examples/real_datasets/MACS/analysis/figures/
 
 # R workspace artifacts
 .RData
@@ -34,5 +34,5 @@ Rplots.pdf
 # Internal checks and outputs kept locally, not published
 benchmark/
 tests/
-example/dgm_*.png
-example/simulation results/
+examples/dgm_*.png
+examples/simulation results/

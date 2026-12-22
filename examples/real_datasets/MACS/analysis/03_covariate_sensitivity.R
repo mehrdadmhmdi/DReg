@@ -6,7 +6,7 @@ args <- commandArgs(trailingOnly=TRUE)
 stopifnot(length(args)==2L)
 repo <- normalizePath(args[1], mustWork=TRUE)
 out <- args[2]
-macs <- file.path(repo, "example","real_datasets","MACS")
+macs <- file.path(repo, "examples","real_datasets","MACS")
 analysis <- file.path(macs, "analysis")
 res <- file.path(analysis,"results")
 if (!requireNamespace("survival",quietly=TRUE)) stop("Install survival.")

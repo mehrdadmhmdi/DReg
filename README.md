@@ -51,38 +51,25 @@ plot(pred)                                        # risk curves of a few subject
 plot(dreg_profiles(fit, test$visits, ids = 1:4))  # registration loss over candidate shifts
 ```
 
-## The estimator in the paper
+## Choosing the biomarker kernel
 
-`dreg_pooled_register()` is the registration used in the paper's simulation study. It pools one
-age-indexed template over all visits and chooses the biomarker kernel from the data. The candidates
-are a kernel on the full marker vector and the average of kernels on every single marker, every pair
-and the full vector, each at three bandwidths. The chosen kernel is the one whose shifts from a
-subject's odd and even visits agree best across training subjects (split-half reliability). Event
-outcomes are not used.
+The kernel decides which changes in the biomarker distribution the registration can see. The
+candidates are a kernel on the full marker vector and the average of kernels on every single marker,
+every pair and the full vector, each at several bandwidths. The rule keeps the kernel whose shifts
+from a subject's odd and even visits agree best across training subjects (split-half reliability).
+Event outcomes are not used.
+
+`dreg_select_kernel()` applies the rule and returns a registration for `dreg_fit()`:
 
 ```r
-library(DReg)
-library(survival)
-# The timing signal is in the skewness of the biomarkers, not in their means
-train <- dreg_simulate_scenario(150, "skewness", seed = 1)
-test  <- dreg_simulate_scenario(100, "skewness", seed = 2)
-# Registration with kernel selection (about a minute)
-reg <- dreg_pooled_register(train$subjects, train$visits, test$subjects, test$visits,
-                            kernel = "gaussian", shift_range = c(-8, 8), shift_step = 0.25,
-                            ridge = 1e-4, seed = 1)$gaussian
-reg$selected      # chosen kernel family and bandwidth multiplier
-reg$reliability   # split-half reliability of every candidate
-# Cox model on the calibrated age, the recorded age and the baseline covariates
-train$subjects$calibrated <- reg$train$calibrated_age   # cross-fitted
-test$subjects$calibrated  <- reg$new$calibrated_age
-cox <- coxph(Surv(U, delta) ~ calibrated + A_obs + X1 + X2 + X3 + X4 + X3_sq, train$subjects)
-risk4 <- 1 - summary(survfit(cox, newdata = test$subjects), times = 4)$surv[1, ]
+reg <- dreg_select_kernel(train$subjects, train$visits, shift_range = c(-8, 8), seed = 1)
+reg$kernel_selection   # reliability of every candidate
+fit <- dreg_fit(train$subjects, train$visits, registration = reg)
 ```
 
-`dreg_scenarios()` lists the 14 scenarios of the simulation study. By default the markers are
-residualized on `X1`, `X2`, `X3`, `X4` and `X3_sq`, the simulated baseline terms. For your own data,
-set `covariates`, `anchor` and `biomarkers` to your column names. `dreg_fit()` uses one fixed kernel
-and handles the survival model, prediction and plots for you.
+`dreg_pooled_register()` has the same rule built in. It pools one age-indexed template over all
+visits, and it is the registration used in the paper's simulation study. The MACS analysis uses
+`dreg_select_kernel()`.
 
 ## Your own data
 
@@ -112,6 +99,7 @@ serially.
 | `dreg_fit()` | Fit a DReg risk model: registration plus a Cox or Beran survival layer |
 | `predict()` on a `dreg` fit | Predicted absolute risk of new subjects at chosen horizons |
 | `dreg_register()` | Estimate origin shifts by registration alone, with one fixed kernel |
+| `dreg_select_kernel()` | Registration with the biomarker kernel chosen by split-half reliability |
 | `dreg_pooled_register()` | Registration of the paper's simulation study: pooled template, kernel chosen by split-half reliability |
 | `predict()` on a `dreg_registration` | Origin shifts of new subjects, with registration-gap diagnostics |
 
@@ -139,12 +127,11 @@ serially.
 | `dreg_spec()` | Map your column names and choose covariates and survival biomarkers |
 | `dreg_features()` | Feature matrix of the survival layer (stage, covariates, current biomarkers) |
 | `dreg_simulate()` | Simulated cohort with a known origin error, for examples |
-| `dreg_simulate_scenario()`, `dreg_scenarios()` | Data sets and scenario definitions of the paper's simulation study |
 | `dreg_options()`, `dreg_opt()`, `dreg_default_options()` | Set, read and list tuning options |
 | `dreg_detect_cores()` | Number of usable CPU cores |
 | `fit_residual_cox()`, `predict_residual_cox_risk()` | Residual-time Cox layer on a feature matrix you supply |
 
 ## Reproducing the paper
 
-- [`example/simulation/`](example/simulation/README.md): the simulation study.
-- [`example/real_datasets/MACS/`](example/real_datasets/MACS/README.md): the MACS data and analysis.
+- [`examples/paper simulations/`](<examples/paper simulations/README.md>): the simulation study.
+- [`examples/real_datasets/MACS/`](examples/real_datasets/MACS/README.md): the MACS data and analysis.

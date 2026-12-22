@@ -147,6 +147,9 @@ if (any(!is.finite(MACS_FIXED_LANDMARKS)) || any(MACS_FIXED_LANDMARKS <= 0)) {
 # The primary analysis uses the three complete immunologic markers. Viral load
 # remains in the processed file but is excluded because its historical
 # subject-median imputation can use measurements obtained after a landmark.
+MACS_KERNEL_SELECTION <- !identical(
+  tolower(Sys.getenv("MACS_KERNEL_SELECTION", unset = "true")), "false"
+)
 MACS_PRIMARY_BIOMARKERS <- c("B1", "B2", "B3")
 MACS_USE_FIXED_LANDMARKS <- !identical(
   tolower(Sys.getenv("MACS_USE_FIXED_LANDMARKS", unset = "true")),

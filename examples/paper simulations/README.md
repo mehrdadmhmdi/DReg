@@ -5,7 +5,7 @@ The main table uses 400 training subjects and 8 visits. The supplementary tables
 at 400 subjects, and 100 and 1,000 subjects at 8 visits. Every replication has 1,000 test subjects.
 
 The scenarios are defined in `dreg_scenarios()` and simulated by `dreg_simulate_scenario()`
-(`R/simulation-scenarios.R`). They vary the feature of the biomarker distribution that carries the
+in `scenarios.R`. They vary the feature of the biomarker distribution that carries the
 timing signal, the origin error, and the visit process and marker tails.
 
 ## Requirements
@@ -34,6 +34,7 @@ the scenario and the replication, so tables with the same training size share th
 
 | File | Content |
 |---|---|
+| `scenarios.R` | The 14 scenarios and the data generator; not part of the package |
 | `methods.R` | The 13 procedures and the metrics (mean AUC and integrated Brier score against the known event times) |
 | `make_tasks.R` | Task lists; `candidates` instead of `table` holds each candidate kernel fixed |
 | `launch.R`, `run_workers.sh`, `run_tasks.R` | Workers with a fixed split of the tasks |

@@ -2,7 +2,7 @@
 #   Rscript repair.R <results folder>
 args <- commandArgs(TRUE)
 here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))); root <- normalizePath(file.path(here, "..", ".."))
-source(file.path(root, "R", "pooled-registration.R")); source(file.path(root, "R", "simulation-scenarios.R")); source(file.path(here, "methods.R"))
+source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R")); source(file.path(here, "methods.R"))
 files <- normalizePath(list.files(args[1], pattern = "\\.csv$", full.names = TRUE)); setwd(tempdir())
 for (f in files) {
   d <- utils::read.csv(f, stringsAsFactors = FALSE)

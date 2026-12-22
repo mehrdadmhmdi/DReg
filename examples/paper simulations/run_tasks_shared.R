@@ -7,7 +7,7 @@
 args <- commandArgs(TRUE)
 here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
 root <- normalizePath(file.path(here, "..", ".."))
-source(file.path(root, "R", "pooled-registration.R")); source(file.path(root, "R", "simulation-scenarios.R"))
+source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R"))
 source(file.path(here, "methods.R"))
 tasks <- readRDS(args[1]); out <- normalizePath(args[2], mustWork = FALSE); ord <- args[3]
 W0 <- if (length(args) >= 4 && nzchar(args[4]) && args[4] != "0") as.integer(args[4]) else 0L

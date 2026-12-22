@@ -335,7 +335,16 @@ fit_macs_method <- function(method, train_s, train_v, fold_seed) {
     },
     "MMLM-Recorded" = fit_multimarker_mmlm(train_s, train_v),
     "SILK-Cox" = {
-      registration <- dreg_register(
+      # Gaussian kernel chosen by split-half reliability in this training set
+      # (no outcomes, no held-out subjects). MACS_KERNEL_SELECTION=false keeps
+      # the full-vector kernel with the median-distance bandwidth.
+      registration <- if (MACS_KERNEL_SELECTION) dreg_select_kernel(
+        train_s, train_v,
+        shift_range = MACS_SHIFT_RANGE,
+        seed = fold_seed,
+        biomarker_kernel = "gaussian",
+        data_spec = MACS_SILK_DATA_SPEC
+      ) else dreg_register(
         train_s, train_v,
         shift_range = MACS_SHIFT_RANGE,
         seed = fold_seed,
@@ -432,6 +441,7 @@ predict_macs_method <- function(method, fit, test_s, test_v, fold_id,
 all_predictions <- list()
 all_status      <- list()
 all_diagnostics <- list()
+all_selections  <- list()
 counter         <- 0L
 diag_counter    <- 0L
 
@@ -489,6 +499,13 @@ for (landmark_set in names(landmark_sets)) {
           fit_time = fit_time, predict_time = NA, error = fit_res$error,
           stringsAsFactors = FALSE)
         next
+      }
+
+      selection <- fit_res$value$registration$kernel_selection
+      if (!is.null(selection)) {
+        all_selections[[status_key]] <- cbind(
+          landmark_set = landmark_set, landmark_time = landmark_time, fold = ff,
+          n_train = nrow(train_s), selection)
       }
 
       pred_t0 <- proc.time()[3]
@@ -560,17 +577,24 @@ unlink(prediction_temporary)
 write.csv(diagnostics, file.path(RESULTS_DIR, "macs_profile_diagnostics.csv"),
           row.names = FALSE)
 
+if (length(all_selections)) {
+  write.csv(do.call(rbind, all_selections),
+            file.path(RESULTS_DIR, "macs_kernel_selection.csv"), row.names = FALSE)
+}
+
 analysis_specification <- data.frame(
   item = c("outer_folds", "fold_seed", "landmarks", "horizons", "methods",
            "primary_biomarkers", "viral_load_primary", "shift_range",
-           "biomarker_kernel", "biomarker_bandwidth", "shift_ridge",
+           "biomarker_kernel", "biomarker_bandwidth", "kernel_choice", "shift_ridge",
            "profile_search_radius", "survival_features"),
   value = c(
     K, 2024, paste(MACS_FIXED_LANDMARKS, collapse = ","),
     paste(HORIZONS, collapse = ","), paste(METHOD_LIST, collapse = ","),
     paste(MACS_PRIMARY_BIOMARKERS, collapse = ","), "excluded",
     paste(MACS_SHIFT_RANGE, collapse = ","), dreg_opt("BIOMARKER_KERNEL"),
-    dreg_opt("BIOMARKER_BANDWIDTH"), dreg_opt("SHIFT_RIDGE"),
+    dreg_opt("BIOMARKER_BANDWIDTH"),
+    if (MACS_KERNEL_SELECTION) "split-half: joint or averaged, scale 1, 0.5, 0.25" else "fixed",
+    dreg_opt("SHIFT_RIDGE"),
     dreg_opt("PROFILE_SEARCH_RADIUS"),
     paste0("stage,X1,X2,current_", paste(MACS_PRIMARY_BIOMARKERS, collapse = ",current_"))
   ),

@@ -78,6 +78,75 @@ dreg_register <- function(train_subjects, train_visits,
   )
 }
 
+#' Choose the biomarker kernel by split-half reliability
+#'
+#' Fits the registration of \code{\link{dreg_register}} with several biomarker
+#' kernels and keeps the one whose shifts are most repeatable. Each training
+#' subject is registered twice against the template fitted without the
+#' subject's fold: once from the visits of odd chronological rank and once from
+#' those of even rank. The reliability of a kernel is the Spearman correlation
+#' of the two shifts across training subjects with at least one usable visit in each
+#' half. The rule uses neither event outcomes nor held-out subjects.
+#'
+#' @inheritParams dreg_register
+#' @param families Kernel families: \code{"joint"} (one kernel on the full
+#'   marker vector) and \code{"averaged"} (the average of kernels on every
+#'   single marker, every pair and the full vector).
+#' @param bandwidth_scales Bandwidths as multiples of the median distance.
+#' @return The \code{dreg_registration} of the selected kernel, with an extra
+#'   element \code{kernel_selection}: a data frame with the family, bandwidth
+#'   scale, reliability and number of subjects used for every candidate, and a
+#'   logical column \code{selected}. Pass the result to \code{\link{dreg_fit}}
+#'   as \code{registration}.
+#' @export
+#' @examples
+#' \donttest{
+#' train <- dreg_simulate(80, "mean_moderate", seed = 1)
+#' reg <- dreg_select_kernel(train$subjects, train$visits, shift_range = c(-6, 6),
+#'                           bandwidth_scales = c(1, 0.5), seed = 1)
+#' reg$kernel_selection
+#' fit <- dreg_fit(train$subjects, train$visits, registration = reg)
+#' }
+dreg_select_kernel <- function(train_subjects, train_visits,
+                               shift_grid = NULL, shift_range = NULL,
+                               seed = NULL, biomarker_kernel = NULL,
+                               data_spec = NULL,
+                               families = c("joint", "averaged"),
+                               bandwidth_scales = c(1, 0.5, 0.25)) {
+  families <- match.arg(families, several.ok = TRUE)
+  if (!length(bandwidth_scales) || any(!is.finite(bandwidth_scales)) || any(bandwidth_scales <= 0)) {
+    stop("bandwidth_scales must be positive numbers.", call. = FALSE)
+  }
+  inputs <- prepare_dreg_inputs(train_subjects, train_visits, data_spec)
+  check_subjects_have_visits(inputs$subjects, inputs$visits)
+  grid <- resolve_dreg_shift_grid(shift_grid, shift_range)
+  candidates <- expand.grid(bandwidth_scale = bandwidth_scales, family = families,
+                            stringsAsFactors = FALSE)[, c("family", "bandwidth_scale")]
+  fits <- dreg_parallel_lapply(seq_len(nrow(candidates)), function(index) {
+    old <- options(dreg.BIOMARKER_KERNEL_FAMILY = candidates$family[index],
+                   dreg.BIOMARKER_BANDWIDTH_SCALE = candidates$bandwidth_scale[index])
+    on.exit(options(old), add = TRUE)
+    crossfit_registration(
+      inputs$visits, inputs$subjects, grid = grid, seed = seed,
+      biomarker_kernel = biomarker_kernel, input_spec = inputs$spec, split_half = TRUE
+    )
+  })
+  candidates$reliability <- vapply(fits, function(fit) {
+    halves <- fit$split_half
+    if (is.null(halves) || nrow(halves) < 3L) return(NA_real_)
+    suppressWarnings(stats::cor(halves$e_odd, halves$e_even, method = "spearman"))
+  }, numeric(1))
+  candidates$n_subjects <- vapply(fits, function(fit) NROW(fit$split_half), numeric(1))
+  if (!any(is.finite(candidates$reliability))) {
+    stop("Split-half reliability needs subjects with at least two visits.", call. = FALSE)
+  }
+  best <- which.max(candidates$reliability)
+  candidates$selected <- seq_len(nrow(candidates)) == best
+  selected <- fits[[best]]
+  selected$kernel_selection <- candidates
+  selected
+}
+
 #' @noRd
 check_subjects_have_visits <- function(subjects, visits) {
   missing <- setdiff(as.character(subjects$id), as.character(visits$id))

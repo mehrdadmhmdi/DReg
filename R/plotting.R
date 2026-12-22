@@ -447,7 +447,6 @@ make_dgm_visualization_data <- function(n = 350L) {
 #' @param src_dir Character. Directory for source data CSVs.
 #' @return Invisible TRUE on success.
 #' @keywords internal
-#' @export
 make_dgm_plots <- function(out_dir, src_dir) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     message("ggplot2 is not installed; skipping DGM plots.")

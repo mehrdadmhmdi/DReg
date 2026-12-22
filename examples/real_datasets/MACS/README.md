@@ -74,13 +74,16 @@ the script location, so they can be run from the package root or from
 ### Running
 
 ```r
-source("example/real_datasets/MACS/analysis/01_analysis.R")
-source("example/real_datasets/MACS/analysis/02_results.R")
+source("examples/real_datasets/MACS/analysis/01_analysis.R")
+source("examples/real_datasets/MACS/analysis/02_results.R")
 ```
 
 The setup script loads the installed DReg package. Set `MACS_USE_SOURCE=1` to load this checkout
-through `pkgload::load_all()` instead. DReg uses the Gaussian biomarker kernel with a median-distance bandwidth and a
-prespecified candidate registration range of `[-4, 4]` years. The shift is a
+through `pkgload::load_all()` instead. DReg chooses its Gaussian biomarker kernel by split-half reliability in each
+outer training set (`dreg_select_kernel()`), among the full-vector kernel and the averaged kernel at
+1, 1/2 and 1/4 times the median distance; `macs_kernel_selection.csv` records the choices. Set
+`MACS_KERNEL_SELECTION=false` for the fixed full-vector kernel. The prespecified candidate
+registration range is `[-4, 4]` years. The shift is a
 registration score; it is not treated as an observed infection-time error.
 
 The outer folds are assigned once at the subject level and reused at every

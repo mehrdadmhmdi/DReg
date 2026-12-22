@@ -4,7 +4,7 @@
 args <- commandArgs(TRUE)
 here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
 root <- normalizePath(file.path(here, "..", ".."))
-source(file.path(root, "R", "pooled-registration.R")); source(file.path(root, "R", "simulation-scenarios.R"))
+source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R"))
 source(file.path(here, "methods.R"))
 tasks <- readRDS(args[1]); out <- args[2]; w <- as.integer(args[3]); W <- as.integer(args[4])
 dir.create(out, recursive = TRUE, showWarnings = FALSE)

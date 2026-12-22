@@ -117,6 +117,21 @@ evaluate_biomarker_kernel <- function(x, y = NULL, builder) {
   if (is.null(builder$kernel) || is.null(builder$bandwidth)) {
     stop("Invalid biomarker-kernel builder.", call. = FALSE)
   }
+  if (!is.null(builder$subsets)) {
+    # Average of normalized kernels on marker subsets: k(b, b) = 1 still holds.
+    x <- as.matrix(x)
+    y <- if (is.null(y)) x else as.matrix(y)
+    total <- 0
+    for (index in seq_along(builder$subsets)) {
+      columns <- builder$subsets[[index]]
+      total <- total + evaluate_biomarker_kernel(
+        x[, columns, drop = FALSE], y[, columns, drop = FALSE],
+        builder = list(kernel = builder$kernel,
+                       bandwidth = builder$subset_bandwidths[index])
+      )
+    }
+    return(total / length(builder$subsets))
+  }
   switch(
     normalize_biomarker_kernel(builder$kernel),
     gaussian_rbf = gaussian_rbf_kernel(x, y, builder$bandwidth),
@@ -195,7 +210,7 @@ make_biomarker_kernel_builder <- function(visits_df, biomarker_kernel = NULL,
       call. = FALSE
     )
   }
-  list(
+  builder <- list(
     kernel = normalize_biomarker_kernel(biomarker_kernel),
     characteristic = TRUE,
     normalized_diagonal = TRUE,
@@ -204,6 +219,16 @@ make_biomarker_kernel_builder <- function(visits_df, biomarker_kernel = NULL,
     bandwidth = bandwidth,
     bandwidth_rule = bandwidth_rule
   )
+  family <- match.arg(as.character(dreg_opt("BIOMARKER_KERNEL_FAMILY"))[1L],
+                      c("joint", "averaged"))
+  if (identical(family, "averaged") && ncol(standardized) > 1L) {
+    builder$subsets <- .pr_subsets(ncol(standardized))$anova
+    builder$subset_bandwidths <- vapply(builder$subsets, function(columns) {
+      if (bandwidth_rule == "fixed") return(bandwidth)
+      median_distance_bandwidth(standardized[, columns, drop = FALSE]) * bandwidth_scale
+    }, numeric(1))
+  }
+  builder
 }
 
 #' @noRd
@@ -1408,9 +1433,36 @@ predict_registration_shift <- function(template, visits_df, grid) {
   )
 }
 
+# Grid minimizers of the held-out profile from the visits of odd and of even
+# chronological rank, both against the template fitted without the subject.
+# Subjects without a usable visit in each half are left out.
+#' @noRd
+split_half_shifts <- function(template, visits_df, grid) {
+  usable <- as.character(visits_df$visit) %in% names(template$templates)
+  visits_df <- visits_df[usable, , drop = FALSE]
+  visits_df <- visits_df[order(visits_df$id, visits_df$A_obs_il), , drop = FALSE]
+  rank_in <- stats::ave(seq_len(nrow(visits_df)), visits_df$id, FUN = seq_along)
+  half <- function(rows, name) {
+    if (!any(rows)) return(NULL)
+    part <- visits_df[rows, , drop = FALSE]
+    loss <- loss_grid_from_template(template, part, grid)
+    ridge <- shift_ridge_matrix(grid, nrow(loss))
+    if (!is.null(ridge)) loss <- loss + ridge
+    stats::setNames(
+      data.frame(sort(unique(part$id)), grid[max.col(-loss, ties.method = "first")]),
+      c("id", name)
+    )
+  }
+  odd <- half(rank_in %% 2L == 1L, "e_odd")
+  even <- half(rank_in %% 2L == 0L, "e_even")
+  if (is.null(odd) || is.null(even)) return(NULL)
+  merge(odd, even, by = "id")
+}
+
 #' @noRd
 crossfit_registration <- function(train_visits, train_subjects, grid, seed = NULL,
-                                  biomarker_kernel = NULL, input_spec = NULL) {
+                                  biomarker_kernel = NULL, input_spec = NULL,
+                                  split_half = FALSE) {
   if (!is.null(seed)) set.seed(seed)
   ids <- sort(unique(train_visits$id))
   number_ids <- length(ids)
@@ -1441,6 +1493,7 @@ crossfit_registration <- function(train_visits, train_subjects, grid, seed = NUL
     list(
       prediction = predict_registration_shift(fit$template, hold_visits, grid),
       multistart = fit$multistart,
+      halves = if (split_half) split_half_shifts(fit$template, hold_visits, grid) else NULL,
       fold = fold_index
     )
   })
@@ -1491,7 +1544,8 @@ crossfit_registration <- function(train_visits, train_subjects, grid, seed = NUL
       input_spec = input_spec,
       # Optimization-stability diagnostics promised by the algorithm section.
       multistart = final_fit$multistart,
-      fold_multistart = fold_multistart
+      fold_multistart = fold_multistart,
+      split_half = if (split_half) do.call(rbind, lapply(fold_results, `[[`, "halves")) else NULL
     ),
     class = "dreg_registration"
   )

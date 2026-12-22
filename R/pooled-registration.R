@@ -146,10 +146,10 @@
 #'   subjects (cross-fitted) and of the new subjects, and the shifts under every candidate.
 #' @examples
 #' \donttest{
-#' train <- dreg_simulate_scenario(150, "skewness", seed = 1)
-#' test <- dreg_simulate_scenario(50, "skewness", seed = 2)
+#' train <- dreg_simulate(100, "dist_moderate", seed = 1)
+#' test <- dreg_simulate(50, "dist_moderate", seed = 2)
 #' reg <- dreg_pooled_register(train$subjects, train$visits, test$subjects, test$visits,
-#'                             shift_range = c(-8, 8), shift_step = 0.25, seed = 1)
+#'                             covariates = c("X1", "X2", "X3", "X4"), shift_range = c(-8, 8), seed = 1)
 #' reg$gaussian$selected
 #' head(reg$gaussian$new)
 #' }

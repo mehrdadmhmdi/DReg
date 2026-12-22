@@ -114,6 +114,9 @@ dreg_default_options <- function() {
     # Multiplier on the median heuristic. 1 is the confirmatory default; a
     # prespecified ladder (e.g. 0.25, 0.5, 1, 2, 4) is a sensitivity arm only.
     BIOMARKER_BANDWIDTH_SCALE = 1,
+    # "joint": one kernel on the full marker vector. "averaged": the average of
+    # kernels on every single marker, every pair and the full vector.
+    BIOMARKER_KERNEL_FAMILY = "joint",
     BIOMARKER_BANDWIDTH_MAX_POINTS = 500L,
 
     # A fixed Fourier map defines the scalar template-input kernel only. It is
@@ -440,7 +443,6 @@ dreg_options <- function(...) {
 #' @param x Character vector of scenario identifiers.
 #' @return Character vector of human-readable scenario labels.
 #' @keywords internal
-#' @export
 pretty_scenario <- function(x) {
   labels <- dreg_opt("SCENARIO_LABELS")
   unname(ifelse(x %in% names(labels), labels[x], gsub("_", " ", x)))
@@ -462,7 +464,6 @@ pretty_method <- function(x) {
 #' @param x Character vector of schedule identifiers.
 #' @return Character vector of human-readable schedule labels.
 #' @keywords internal
-#' @export
 pretty_schedule <- function(x) {
   labels <- dreg_opt("SCHEDULE_LABELS")
   unname(ifelse(x %in% names(labels), labels[x], x))
@@ -475,7 +476,6 @@ pretty_schedule <- function(x) {
 #' @param scenario_name Character string. One of the defined scenario names.
 #' @return A one-row data frame with scenario parameters.
 #' @keywords internal
-#' @export
 get_scenario <- function(scenario_name) {
   scenarios <- dreg_opt("SCENARIOS")
   z <- scenarios[scenarios$scenario == scenario_name, , drop = FALSE]
@@ -490,7 +490,6 @@ get_scenario <- function(scenario_name) {
 #' @param scenario_name Character string. A scenario name.
 #' @return Numeric vector of shift grid values.
 #' @keywords internal
-#' @export
 make_shift_grid <- function(scenario_name) {
   sc <- get_scenario(scenario_name)
   seq(sc$shift_min, sc$shift_max, by = dreg_opt("SHIFT_GRID_STEP"))
