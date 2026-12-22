@@ -14,7 +14,7 @@ macs_results_script_dir <- function(default = getwd()) {
   args <- commandArgs(trailingOnly = FALSE)
   file_arg <- grep("^--file=", args, value = TRUE)
   if (length(file_arg)) {
-    return(normalizePath(dirname(sub("^--file=", "", file_arg[1])),
+    return(normalizePath(dirname(gsub("~+~", " ", sub("^--file=", "", file_arg[1]), fixed = TRUE)),
                          winslash = "/", mustWork = TRUE))
   }
   normalizePath(default, winslash = "/", mustWork = TRUE)

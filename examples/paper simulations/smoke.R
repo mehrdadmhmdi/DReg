@@ -1,6 +1,6 @@
 # Quick check of one replicate: Rscript smoke.R <scenario> <methods: fast|all|comma list> [n_train] [k]
 args <- commandArgs(TRUE)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE)))
 root <- normalizePath(file.path(here, "..", ".."))
 source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R")); source(file.path(here, "methods.R"))
 m <- if (args[2] == "fast") FAST_METHODS else if (args[2] == "all") ALL_METHODS else strsplit(args[2], ",")[[1]]

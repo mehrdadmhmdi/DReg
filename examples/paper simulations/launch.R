@@ -1,7 +1,7 @@
 # Starts workers in the background on Windows or Linux:
 #   Rscript launch.R <tasks.rds> <output folder> <number of workers>
 args <- commandArgs(TRUE)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE)))
 out <- normalizePath(args[2], mustWork = FALSE); dir.create(file.path(out, "logs"), recursive = TRUE, showWarnings = FALSE)
 tasks <- normalizePath(args[1]); W <- as.integer(args[3])
 Sys.setenv(OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1")

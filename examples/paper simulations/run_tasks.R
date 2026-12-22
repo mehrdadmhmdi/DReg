@@ -2,7 +2,7 @@
 # Each task is a list(label, scenario, rep, n_train, k, params, methods, seed, reg). A task writes
 # <output folder>/<label>.csv and is skipped when that file exists.
 args <- commandArgs(TRUE)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE)))
 root <- normalizePath(file.path(here, "..", ".."))
 source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R"))
 source(file.path(here, "methods.R"))

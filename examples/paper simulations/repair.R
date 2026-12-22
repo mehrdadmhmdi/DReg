@@ -1,7 +1,7 @@
 # Reruns the procedures that failed in a results folder and replaces their rows:
 #   Rscript repair.R <results folder>
 args <- commandArgs(TRUE)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))); root <- normalizePath(file.path(here, "..", ".."))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE))); root <- normalizePath(file.path(here, "..", ".."))
 source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R")); source(file.path(here, "methods.R"))
 files <- normalizePath(list.files(args[1], pattern = "\\.csv$", full.names = TRUE)); setwd(tempdir())
 for (f in files) {

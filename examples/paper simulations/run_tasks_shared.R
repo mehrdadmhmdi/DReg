@@ -5,7 +5,7 @@
 # (<output folder>/locks/<label>). With `owners W`, the first three unfinished tasks of each worker of an
 # earlier run_tasks.R launch with W workers are also left alone, because that worker may be computing them.
 args <- commandArgs(TRUE)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE)))
 root <- normalizePath(file.path(here, "..", ".."))
 source(file.path(root, "R", "pooled-registration.R")); source(file.path(here, "scenarios.R"))
 source(file.path(here, "methods.R"))

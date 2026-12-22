@@ -1,7 +1,7 @@
 # Builds task lists for run_tasks.R.
 #   Rscript make_tasks.R table <n_train> <k> <first rep> <last rep> <out.rds> [params.rds]
 #   Rscript make_tasks.R candidates <n_train> <k> <first rep> <last rep> <out.rds>   (same data as `table`; DReg.Gaussian with each candidate kernel held fixed)
-here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+here <- dirname(normalizePath(gsub("~+~", " ", sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)), fixed = TRUE)))
 root <- normalizePath(file.path(here, "..", ".."))
 source(file.path(here, "scenarios.R")); source(file.path(here, "methods.R"))
 args <- commandArgs(TRUE)
