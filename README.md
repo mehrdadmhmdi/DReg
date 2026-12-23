@@ -12,6 +12,9 @@ on the corrected (calibrated) age. No error distribution is needed, only a range
    absolute risks at chosen horizons: a Cox model by default, or Beran's conditional Kaplan–Meier
    estimator with `survival_model = "beran"`.
 
+Code for the paper *"DReg: Distributional Registration for Dynamic Risk Prediction with an Unknown
+Time Origin"* (Mohammadi and Simpson, 2026): [arXiv:2612.37718](https://arxiv.org/abs/2612.37718).
+
 ## Installation
 
 ```r
